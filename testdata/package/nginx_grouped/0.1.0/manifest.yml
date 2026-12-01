@@ -8,6 +8,7 @@ release: beta
 categories:
   - custom
 group: nginx
+schema: ecs
 conditions:
   kibana:
     version: ">=8.0.0"
