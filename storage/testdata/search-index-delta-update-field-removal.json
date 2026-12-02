@@ -12,7 +12,8 @@
                 "download": "/epr/1password/1password-0.2.0.zip",
                 "path": "/package/1password/0.2.0",
                 "format_version": "1.0.0",
-                "group": "observability"
+                "group": "observability",
+                "schema": "otel"
             }
         }
     ],

@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Add optional `schema` field (`ecs` or `otel`) to `BasePackage`; packages whose manifest sets `schema` now include it in `/search` and `/package/{name}/{version}` responses. Packages without `schema` omit the field. [#2338](https://github.com/elastic/package-registry/pull/2338)
+
 ### Deprecated
 
 ### Known Issues

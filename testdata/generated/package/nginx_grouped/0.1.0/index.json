@@ -20,6 +20,7 @@
     "custom"
   ],
   "group": "nginx",
+  "schema": "ecs",
   "format_version": "2.10.0",
   "readme": "/package/nginx_grouped/0.1.0/docs/README.md",
   "license": "basic",

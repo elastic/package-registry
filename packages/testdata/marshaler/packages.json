@@ -3075,12 +3075,44 @@
     "custom"
    ],
    "group": "nginx",
+   "schema": "ecs",
    "format_version": "2.10.0",
    "readme": "/package/nginx_grouped/0.1.0/docs/README.md",
    "license": "basic",
    "assets": [
     "/package/nginx_grouped/0.1.0/manifest.yml",
     "/package/nginx_grouped/0.1.0/docs/README.md"
+   ]
+  },
+  {
+   "name": "nginx_otel_grouped",
+   "title": "Nginx OTel Grouped",
+   "version": "0.1.0",
+   "release": "beta",
+   "description": "Test package for the schema field on BasePackage.",
+   "type": "integration",
+   "download": "/epr/nginx_otel_grouped/nginx_otel_grouped-0.1.0.zip",
+   "path": "/package/nginx_otel_grouped/0.1.0",
+   "conditions": {
+    "kibana": {
+     "version": "\u003e=8.0.0"
+    }
+   },
+   "owner": {
+    "type": "elastic",
+    "github": "elastic/integrations"
+   },
+   "categories": [
+    "custom"
+   ],
+   "group": "nginx",
+   "schema": "otel",
+   "format_version": "2.10.0",
+   "readme": "/package/nginx_otel_grouped/0.1.0/docs/README.md",
+   "license": "basic",
+   "assets": [
+    "/package/nginx_otel_grouped/0.1.0/manifest.yml",
+    "/package/nginx_otel_grouped/0.1.0/docs/README.md"
    ]
   },
   {
