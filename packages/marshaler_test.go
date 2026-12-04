@@ -78,6 +78,7 @@ func TestUnmarshalJSON(t *testing.T) {
 			assert.Equal(t, packages[i].Discovery.Fields, indexer.packageList[i].Discovery.Fields)
 			assert.Equal(t, packages[i].Discovery.Datasets, indexer.packageList[i].Discovery.Datasets)
 		}
+		assert.Equal(t, packages[i].Metadata, indexer.packageList[i].Metadata)
 		assert.Nil(t, packages[i].fsBuilder)
 	}
 }

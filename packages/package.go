@@ -98,6 +98,20 @@ type BasePackage struct {
 	Requires                *PackageRequirements `config:"requires,omitempty" json:"requires,omitempty" yaml:"requires,omitempty"`
 	Group                   string               `config:"group,omitempty" json:"group,omitempty" yaml:"group,omitempty"`
 	Schema                  string               `config:"schema,omitempty" json:"schema,omitempty" yaml:"schema,omitempty"`
+	// Metadata is not read from the manifest, it is collected from other files of the built package.
+	Metadata *Metadata `config:",ignore" json:"metadata,omitempty" yaml:"metadata,omitempty"`
+}
+
+// Metadata holds package information added at build time.
+type Metadata struct {
+	Group *GroupMetadata `json:"group,omitempty" yaml:"group,omitempty"`
+}
+
+// GroupMetadata is the definition of the group the package belongs to, read from group.yml.
+type GroupMetadata struct {
+	Title       string  `config:"title" json:"title" yaml:"title" validate:"required"`
+	Description string  `config:"description,omitempty" json:"description,omitempty" yaml:"description,omitempty"`
+	Icons       []Image `config:"icons,omitempty" json:"icons,omitempty" yaml:"icons,omitempty"`
 }
 
 // BasePolicyTemplate is used for the package policy templates in the /search endpoint
@@ -417,6 +431,11 @@ func newPackage(basePath string, fsBuilder FileSystemBuilder) (*Package, error) 
 		}
 	}
 
+	err = p.loadGroupMetadata(fs)
+	if err != nil {
+		return nil, err
+	}
+
 	if p.Release == "" {
 		p.Release = releaseForSemVerCompat(p.versionSemVer)
 	}
@@ -462,6 +481,43 @@ func newPackage(basePath string, fsBuilder FileSystemBuilder) (*Package, error) 
 		return nil, fmt.Errorf("can't process the package signature: %w", err)
 	}
 	return p, nil
+}
+
+// loadGroupMetadata reads the group definition that elastic-package copies into
+// each built member package. Packages without group.yml keep Metadata unset.
+func (p *Package) loadGroupMetadata(fs PackageFileSystem) error {
+	const groupFile = "group.yml"
+	if _, err := fs.Stat(groupFile); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("failed to find %s file: %w", groupFile, err)
+	}
+
+	body, err := ReadAll(fs, groupFile)
+	if err != nil {
+		return fmt.Errorf("failed to read %s: %w", groupFile, err)
+	}
+	cfg, err := yaml.NewConfig(body, ucfg.PathSep("."))
+	if err != nil {
+		return fmt.Errorf("failed to parse %s: %w", groupFile, err)
+	}
+	var group GroupMetadata
+	if err := cfg.Unpack(&group, ucfg.PathSep(".")); err != nil {
+		return fmt.Errorf("invalid %s: %w", groupFile, err)
+	}
+
+	for k, i := range group.Icons {
+		if !ValidationDisabled {
+			if _, err := fs.Stat(i.Src); err != nil {
+				return fmt.Errorf("invalid %s: icon %q not found: %w", groupFile, i.Src, err)
+			}
+		}
+		group.Icons[k].Path = i.getPath(p)
+	}
+
+	p.Metadata = &Metadata{Group: &group}
+	return nil
 }
 
 func (p *Package) setRuntimeFields() error {
