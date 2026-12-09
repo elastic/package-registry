@@ -5,6 +5,7 @@
 package packages
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -303,6 +304,119 @@ func TestNewPackageFromPath(t *testing.T) {
 		t.Run(c.title, func(t *testing.T) {
 			_, err := NewPackage(logger, c.path, fsBuilder)
 			assert.NoError(t, err)
+		})
+	}
+}
+
+func TestNewPackageGroupMetadata(t *testing.T) {
+	const manifest = `format_version: 3.6.0
+name: group_member
+title: Group member
+description: Package for group metadata tests.
+version: 1.0.0
+type: integration
+group: nginx
+metadata:
+  group:
+    title: From manifest
+`
+	const groupIcon = `<svg xmlns="http://www.w3.org/2000/svg"/>`
+
+	cases := []struct {
+		title            string
+		files            map[string]string
+		expectedMetadata *Metadata
+		expectedError    string
+	}{
+		{
+			title: "group.yml",
+			files: map[string]string{
+				"group.yml": `title: Nginx
+description: Collect logs and metrics from Nginx servers.
+icons:
+  - src: /img/logo_group.svg
+    title: Nginx logo
+    size: 32x32
+    type: image/svg+xml
+`,
+				"img/logo_group.svg": groupIcon,
+			},
+			expectedMetadata: &Metadata{
+				Group: &GroupMetadata{
+					Title:       "Nginx",
+					Description: "Collect logs and metrics from Nginx servers.",
+					Icons: []Image{{
+						Src:   "/img/logo_group.svg",
+						Path:  "/package/group_member/1.0.0/img/logo_group.svg",
+						Title: "Nginx logo",
+						Size:  "32x32",
+						Type:  "image/svg+xml",
+					}},
+				},
+			},
+		},
+		{
+			title: "group.yml with title only",
+			files: map[string]string{
+				"group.yml": "title: Nginx\n",
+			},
+			expectedMetadata: &Metadata{Group: &GroupMetadata{Title: "Nginx"}},
+		},
+		{
+			title:            "no group.yml",
+			expectedMetadata: nil,
+		},
+		{
+			title: "group.yml without title",
+			files: map[string]string{
+				"group.yml": "description: Collect logs and metrics from Nginx servers.\n",
+			},
+			expectedError: "invalid group.yml",
+		},
+		{
+			title: "malformed group.yml",
+			files: map[string]string{
+				"group.yml": "title: [\n",
+			},
+			expectedError: "failed to parse group.yml",
+		},
+		{
+			title: "group.yml with missing icon",
+			files: map[string]string{
+				"group.yml": "title: Nginx\nicons:\n  - src: /img/logo_group.svg\n",
+			},
+			expectedError: `icon "/img/logo_group.svg" not found`,
+		},
+	}
+
+	fsBuilder := func(p *Package) (PackageFileSystem, error) {
+		return NewExtractedPackageFileSystem(p)
+	}
+	logger := zap.Must(zap.NewDevelopment())
+	for _, c := range cases {
+		t.Run(c.title, func(t *testing.T) {
+			packagePath := filepath.Join(t.TempDir(), "group_member", "1.0.0")
+			files := map[string]string{
+				"manifest.yml":   manifest,
+				"docs/README.md": "# Group member\n",
+			}
+			for name, content := range c.files {
+				files[name] = content
+			}
+			for name, content := range files {
+				filePath := filepath.Join(packagePath, filepath.FromSlash(name))
+				require.NoError(t, os.MkdirAll(filepath.Dir(filePath), 0o755))
+				require.NoError(t, os.WriteFile(filePath, []byte(content), 0o644))
+			}
+
+			p, err := NewPackage(logger, packagePath, fsBuilder)
+			if c.expectedError != "" {
+				assert.ErrorContains(t, err, c.expectedError)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, p)
+			assert.Equal(t, c.expectedMetadata, p.Metadata)
 		})
 	}
 }

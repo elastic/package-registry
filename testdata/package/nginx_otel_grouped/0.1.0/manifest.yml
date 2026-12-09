@@ -1,7 +1,7 @@
 format_version: 2.10.0
 name: nginx_otel_grouped
 title: Nginx OTel Grouped
-description: Test package for the schema field on BasePackage.
+description: Test package for the schema field and group metadata.
 version: 0.1.0
 type: integration
 release: beta
