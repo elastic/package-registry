@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Add optional `schema` field (`ecs` or `otel`) to `BasePackage`; packages whose manifest sets `schema` now include it in `/search` and `/package/{name}/{version}` responses. Packages without `schema` omit the field. [#2338](https://github.com/elastic/package-registry/pull/2338)
 * Add `metadata.group` (`title`, `description`, `icons`) to `/search` and `/package/{name}/{version}` responses, read from the `group.yml` that built group member packages carry. Packages without `group.yml` omit `metadata`. [#2340](https://github.com/elastic/package-registry/pull/2340)
+* Log storage indexer incremental updates at `info` level: one line per applied delta with added, updated and removed counts, a summary line when the update finishes, a line when a delta falls back to the full index, and a warning when no revisions are found between cursors. The cursor field is logged as `cursor.current`. [#2353](https://github.com/elastic/package-registry/pull/2353)
 
 ### Deprecated
 
