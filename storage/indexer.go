@@ -168,7 +168,7 @@ func (i *Indexer) updateIndex(ctx context.Context) error {
 		return fmt.Errorf("can't load latest cursor: %w", err)
 	}
 	if i.cursor == latestCursorValue {
-		i.logger.Info("cursor is up-to-date", zap.String("cursor.current", i.cursor))
+		i.logger.Debug("cursor is up-to-date", zap.String("cursor.current", i.cursor))
 		return nil
 	}
 	i.logger.Info("cursor will be updated", zap.String("cursor.current", i.cursor), zap.String("cursor.next", latestCursorValue))

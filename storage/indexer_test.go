@@ -971,15 +971,19 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 
 		fs := internalStorage.PrepareFakeServer(t, "testdata/search-index-all-small.json")
 		t.Cleanup(fs.Stop)
-		indexer, logs := newObservedIndexer(t, fs)
+		core, logs := observer.New(zapcore.DebugLevel)
+		indexer := NewIndexer(zap.New(core), internalStorage.ClientNoAuth(fs), incrementalOptions)
+		t.Cleanup(func() { indexer.Close(context.Background()) })
 
 		require.NoError(t, indexer.Init(t.Context()))
 		logs.TakeAll()
 
 		require.NoError(t, indexer.updateIndex(t.Context()))
 
-		upToDate := findOne(t, logs, "cursor is up-to-date")
-		assert.Equal(t, "1", upToDate["cursor.current"])
+		entries := logs.FilterMessage("cursor is up-to-date").All()
+		require.Len(t, entries, 1)
+		assert.Equal(t, zapcore.DebugLevel, entries[0].Level, "an unchanged cursor must not log at info on every poll")
+		assert.Equal(t, "1", entries[0].ContextMap()["cursor.current"])
 		assert.Empty(t, logs.FilterMessage("cursor will be updated").All())
 	})
 

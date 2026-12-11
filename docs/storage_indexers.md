@@ -158,9 +158,9 @@ You can query directly to check if the contents of the bucket are available:
 
 As this URL is available, it can also be updated the contents of the bucket to test the update index process
 in the Elastic Package Registry service locally. For that you need to follow these steps:
-1. Check the current cursor set. In EPR logs should be a log like this:
+1. Check the current cursor set. With `-log-level debug`, EPR logs a line like this on every watch interval:
    ```json
-   {"log.level":"info","@timestamp":"2025-06-11T10:02:17.680+0200","log.origin":{"function":"github.com/elastic/package-registry/storage.(*Indexer).updateIndex","file.name":"storage/indexer.go","file.line":178},"message":"cursor is up-to-date","cursor.current":"1","ecs.version":"1.6.0"}
+   {"log.level":"debug","@timestamp":"2025-06-11T10:02:17.680+0200","log.origin":{"function":"github.com/elastic/package-registry/storage.(*Indexer).updateIndex","file.name":"storage/indexer.go","file.line":178},"message":"cursor is up-to-date","cursor.current":"1","ecs.version":"1.6.0"}
    ```
 2. Update the new index JSON file to the new path `v2/metadata/<cursor>/search-index-all.json` and also update `cursor.json` file in the fake GCS server using the script helper:
    ```shell
