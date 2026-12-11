@@ -243,6 +243,10 @@ func (i *Indexer) incrementalSync(ctx context.Context, latestCursorValue string)
 	}
 
 	if len(revisions) == 0 {
+		i.logger.Warn("no revisions found between cursors, index not updated",
+			zap.String("cursor.current", i.cursor),
+			zap.String("cursor.next", latestCursorValue),
+			zap.Int64("event.duration", time.Since(start).Nanoseconds()))
 		return nil
 	}
 

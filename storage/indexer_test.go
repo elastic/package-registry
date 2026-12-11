@@ -987,6 +987,29 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 		assert.Empty(t, logs.FilterMessage("cursor will be updated").All())
 	})
 
+	t.Run("no_revisions_between_cursors", func(t *testing.T) {
+		t.Parallel()
+
+		fs := internalStorage.PrepareFakeServer(t, "testdata/search-index-all-small.json")
+		t.Cleanup(fs.Stop)
+		indexer, logs := newObservedIndexer(t, fs)
+
+		require.NoError(t, indexer.Init(t.Context()))
+		logs.TakeAll()
+
+		// The bucket's latest cursor is "1"; a local cursor ahead of it leaves no
+		// revision folder in (current, latest], as after a cursor rollback.
+		indexer.cursor = "2"
+		require.NoError(t, indexer.updateIndex(t.Context()))
+
+		noRevisions := findOne(t, logs, "no revisions found between cursors, index not updated")
+		assert.Equal(t, "2", noRevisions["cursor.current"])
+		assert.Equal(t, "1", noRevisions["cursor.next"])
+		assert.Contains(t, noRevisions, "event.duration")
+		assert.Empty(t, logs.FilterMessage("index updated incrementally").All())
+		assert.Equal(t, "2", indexer.cursor, "cursor must not move when no revision was applied")
+	})
+
 	t.Run("multiple_deltas", func(t *testing.T) {
 		t.Parallel()
 
