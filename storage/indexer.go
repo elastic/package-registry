@@ -268,6 +268,9 @@ func (i *Indexer) incrementalSync(ctx context.Context, latestCursorValue string)
 	for _, r := range revisions {
 		if r.fullIndex != nil {
 			i.packageList = *r.fullIndex
+			i.logger.Info("index fully replaced from search-index-all (delta fallback)",
+				zap.String("cursor.current", r.cursor),
+				zap.String("index.packages.size", fmt.Sprintf("%d", i.packageList.Len())))
 		} else if r.prepared != nil {
 			stats := i.applyDelta(*r.prepared)
 			applied++

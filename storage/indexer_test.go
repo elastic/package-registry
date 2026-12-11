@@ -1079,6 +1079,10 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 		assert.Equal(t, "2", fallback["cursor.current"])
 		assert.Equal(t, "1139", fallback["index.packages.size"])
 
+		replaced := findOne(t, logs, "index fully replaced from search-index-all (delta fallback)")
+		assert.Equal(t, "2", replaced["cursor.current"])
+		assert.Equal(t, "1139", replaced["index.packages.size"])
+
 		summary := findOne(t, logs, "index updated incrementally")
 		assert.Equal(t, "2", summary["cursor.current"])
 		assert.Equal(t, int64(0), summary["delta.applied"])
