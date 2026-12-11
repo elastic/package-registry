@@ -118,7 +118,7 @@ func (i *SQLIndexer) Init(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("can't update index file: %w", err)
 	}
-	i.logger.Info("Elapsed time to init database", zap.Duration("duration", time.Since(start)))
+	i.logger.Info("Elapsed time to init database", zap.Duration("event.duration", time.Since(start)))
 
 	go i.watchIndices(apm.ContextWithTransaction(ctx, nil))
 	return nil
@@ -214,7 +214,7 @@ func (i *SQLIndexer) updateIndex(ctx context.Context) error {
 			i.logger.Error("Failed to clean backup database", zap.Error(err))
 		}
 		startCleanDuration := time.Since(startClean)
-		i.logger.Debug("Cleaned backup database", zap.Duration("elapsed.time", time.Since(startClean)), zap.String("elapsed.time.human", startCleanDuration.String()))
+		i.logger.Debug("Cleaned backup database", zap.Duration("event.duration", startCleanDuration), zap.String("elapsed.human", startCleanDuration.String()))
 	}(i.cursor)
 
 	numPackages := 0
@@ -229,7 +229,7 @@ func (i *SQLIndexer) updateIndex(ctx context.Context) error {
 			numPackages += len(pkgs)
 			// update packages with deprecated notice into the overall list
 			packages.UpdateLatestDeprecatedPackagesMapByName(pkgs, i.deprecatedPackages)
-			i.logger.Debug("Filled database with a batch of packages", zap.Duration("elapsed.time", startDuration), zap.String("elapsed.time.human", startDuration.String()), zap.Int("num.packages", len(pkgs)))
+			i.logger.Debug("Filled database with a batch of packages", zap.Duration("event.duration", startDuration), zap.String("elapsed.human", startDuration.String()), zap.Int("num.packages", len(pkgs)))
 			return nil
 		})
 	if err != nil {
