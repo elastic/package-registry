@@ -12,9 +12,12 @@ import (
 	"testing"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/fsouza/fake-gcs-server/fakestorage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
+	"go.uber.org/zap/zaptest/observer"
 
 	internalStorage "github.com/elastic/package-registry/internal/storage"
 	"github.com/elastic/package-registry/internal/util"
@@ -902,6 +905,159 @@ func TestIncrementalUpdate(t *testing.T) {
 		err = indexer.updateIndex(t.Context())
 		require.NoError(t, err)
 		wg.Wait()
+	})
+}
+
+func TestIncrementalUpdateLogs(t *testing.T) {
+	t.Parallel()
+
+	incrementalOptions := IndexerOptions{
+		PackageStorageBucketInternal: "gs://" + internalStorage.FakePackageStorageBucketInternal,
+		WatchInterval:                0,
+		IncrementalUpdates:           true,
+	}
+
+	readDeltaFile := func(t *testing.T, path string) []byte {
+		t.Helper()
+		content, err := os.ReadFile(path)
+		require.NoError(t, err, "delta test data file must be readable")
+		return content
+	}
+
+	newObservedIndexer := func(t *testing.T, fs *fakestorage.Server) (*Indexer, *observer.ObservedLogs) {
+		t.Helper()
+		core, logs := observer.New(zapcore.InfoLevel)
+		indexer := NewIndexer(zap.New(core), internalStorage.ClientNoAuth(fs), incrementalOptions)
+		t.Cleanup(func() { indexer.Close(context.Background()) })
+		return indexer, logs
+	}
+
+	// findOne returns the context of the single entry logged with msg.
+	findOne := func(t *testing.T, logs *observer.ObservedLogs, msg string) map[string]any {
+		t.Helper()
+		entries := logs.FilterMessage(msg).All()
+		require.Len(t, entries, 1, "expected exactly one %q entry", msg)
+		return entries[0].ContextMap()
+	}
+
+	assertNoBareCursorField := func(t *testing.T, logs *observer.ObservedLogs) {
+		t.Helper()
+		for _, entry := range logs.All() {
+			assert.NotContains(t, entry.ContextMap(), "cursor", "entry %q must not use a bare cursor field", entry.Message)
+		}
+	}
+
+	t.Run("full_sync_on_startup", func(t *testing.T) {
+		t.Parallel()
+
+		fs := internalStorage.PrepareFakeServer(t, "testdata/search-index-all-small.json")
+		t.Cleanup(fs.Stop)
+		indexer, logs := newObservedIndexer(t, fs)
+
+		require.NoError(t, indexer.Init(t.Context()))
+
+		willUpdate := findOne(t, logs, "cursor will be updated")
+		assert.Equal(t, "", willUpdate["cursor.current"])
+		assert.Equal(t, "1", willUpdate["cursor.next"])
+
+		downloaded := findOne(t, logs, "Downloaded new search-index-all index")
+		assert.Equal(t, "1", downloaded["cursor.current"])
+
+		assertNoBareCursorField(t, logs)
+	})
+
+	t.Run("cursor_unchanged", func(t *testing.T) {
+		t.Parallel()
+
+		fs := internalStorage.PrepareFakeServer(t, "testdata/search-index-all-small.json")
+		t.Cleanup(fs.Stop)
+		indexer, logs := newObservedIndexer(t, fs)
+
+		require.NoError(t, indexer.Init(t.Context()))
+		logs.TakeAll()
+
+		require.NoError(t, indexer.updateIndex(t.Context()))
+
+		upToDate := findOne(t, logs, "cursor is up-to-date")
+		assert.Equal(t, "1", upToDate["cursor.current"])
+		assert.Empty(t, logs.FilterMessage("cursor will be updated").All())
+	})
+
+	t.Run("multiple_deltas", func(t *testing.T) {
+		t.Parallel()
+
+		fs := internalStorage.PrepareFakeServer(t, "testdata/search-index-all-small.json")
+		t.Cleanup(fs.Stop)
+		indexer, logs := newObservedIndexer(t, fs)
+
+		require.NoError(t, indexer.Init(t.Context()))
+		logs.TakeAll()
+
+		fs, indexer.storageClient = internalStorage.UpdateFakeServerWithDelta(t, fs, "2", readDeltaFile(t, "testdata/search-index-delta-add.json"))
+		fs, indexer.storageClient = internalStorage.UpdateFakeServerWithDelta(t, fs, "3", readDeltaFile(t, "testdata/search-index-delta-remove.json"))
+		_, indexer.storageClient = internalStorage.UpdateFakeServerWithDelta(t, fs, "4", readDeltaFile(t, "testdata/search-index-delta-update.json"))
+
+		require.NoError(t, indexer.updateIndex(t.Context()))
+
+		willUpdate := findOne(t, logs, "cursor will be updated")
+		assert.Equal(t, "1", willUpdate["cursor.current"])
+		assert.Equal(t, "4", willUpdate["cursor.next"])
+
+		applied := logs.FilterMessage("applied delta").All()
+		require.Len(t, applied, 3)
+		expected := []struct {
+			cursor                  string
+			added, updated, removed int64
+		}{
+			{cursor: "2", added: 1},
+			{cursor: "3", removed: 1},
+			{cursor: "4", updated: 1},
+		}
+		for j, want := range expected {
+			fields := applied[j].ContextMap()
+			assert.Equal(t, want.cursor, fields["cursor.current"])
+			assert.Equal(t, want.added, fields["delta.added"], "delta.added for cursor %s", want.cursor)
+			assert.Equal(t, want.updated, fields["delta.updated"], "delta.updated for cursor %s", want.cursor)
+			assert.Equal(t, want.removed, fields["delta.removed"], "delta.removed for cursor %s", want.cursor)
+		}
+
+		summary := findOne(t, logs, "index updated incrementally")
+		assert.Equal(t, "4", summary["cursor.current"])
+		assert.Equal(t, int64(3), summary["delta.pending"])
+		assert.Equal(t, int64(3), summary["delta.applied"])
+		assert.Equal(t, int64(0), summary["delta.fallbacks"])
+		assert.Contains(t, summary, "event.duration")
+
+		assertNoBareCursorField(t, logs)
+	})
+
+	t.Run("delta_missing_falls_back", func(t *testing.T) {
+		t.Parallel()
+
+		fs := internalStorage.PrepareFakeServer(t, "testdata/search-index-all-small.json")
+		t.Cleanup(fs.Stop)
+		indexer, logs := newObservedIndexer(t, fs)
+
+		require.NoError(t, indexer.Init(t.Context()))
+		logs.TakeAll()
+
+		_, indexer.storageClient = internalStorage.UpdateFakeServer(t, fs, "2", "testdata/search-index-all-full.json")
+
+		require.NoError(t, indexer.updateIndex(t.Context()))
+
+		warn := findOne(t, logs, "failed to load delta, falling back to full sync for timestamp")
+		assert.Equal(t, "2", warn["cursor.current"])
+
+		fallback := findOne(t, logs, "downloaded search-index-all for cursor (delta fallback)")
+		assert.Equal(t, "2", fallback["cursor.current"])
+		assert.Equal(t, "1139", fallback["index.packages.size"])
+
+		summary := findOne(t, logs, "index updated incrementally")
+		assert.Equal(t, "2", summary["cursor.current"])
+		assert.Equal(t, int64(0), summary["delta.applied"])
+		assert.Equal(t, int64(1), summary["delta.fallbacks"])
+
+		assertNoBareCursorField(t, logs)
 	})
 }
 
