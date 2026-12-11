@@ -926,7 +926,7 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 
 	newObservedIndexer := func(t *testing.T, fs *fakestorage.Server) (*Indexer, *observer.ObservedLogs) {
 		t.Helper()
-		core, logs := observer.New(zapcore.InfoLevel)
+		core, logs := observer.New(zapcore.DebugLevel)
 		indexer := NewIndexer(zap.New(core), internalStorage.ClientNoAuth(fs), incrementalOptions)
 		t.Cleanup(func() { indexer.Close(context.Background()) })
 		return indexer, logs
@@ -940,10 +940,12 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 		return entries[0].ContextMap()
 	}
 
-	assertNoBareCursorField := func(t *testing.T, logs *observer.ObservedLogs) {
+	assertNoBareObjectFields := func(t *testing.T, logs *observer.ObservedLogs) {
 		t.Helper()
 		for _, entry := range logs.All() {
-			assert.NotContains(t, entry.ContextMap(), "cursor", "entry %q must not use a bare cursor field", entry.Message)
+			for _, key := range []string{"cursor", "package"} {
+				assert.NotContains(t, entry.ContextMap(), key, "entry %q must not use a bare %s field", entry.Message, key)
+			}
 		}
 	}
 
@@ -963,7 +965,7 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 		downloaded := findOne(t, logs, "Downloaded new search-index-all index")
 		assert.Equal(t, "1", downloaded["cursor.current"])
 
-		assertNoBareCursorField(t, logs)
+		assertNoBareObjectFields(t, logs)
 	})
 
 	t.Run("cursor_unchanged", func(t *testing.T) {
@@ -1048,6 +1050,12 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 			assert.Equal(t, want.removed, fields["delta.removed"], "delta.removed for cursor %s", want.cursor)
 		}
 
+		for _, msg := range []string{"added package", "removed package", "updated package"} {
+			fields := findOne(t, logs, msg)
+			assert.NotEmpty(t, fields["package.name"], "package.name in %q", msg)
+			assert.NotEmpty(t, fields["package.version"], "package.version in %q", msg)
+		}
+
 		summary := findOne(t, logs, "index updated incrementally")
 		assert.Equal(t, "4", summary["cursor.current"])
 		assert.Equal(t, int64(3), summary["delta.pending"])
@@ -1055,7 +1063,7 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 		assert.Equal(t, int64(0), summary["delta.fallbacks"])
 		assert.Contains(t, summary, "event.duration")
 
-		assertNoBareCursorField(t, logs)
+		assertNoBareObjectFields(t, logs)
 	})
 
 	t.Run("delta_missing_falls_back", func(t *testing.T) {
@@ -1088,7 +1096,7 @@ func TestIncrementalUpdateLogs(t *testing.T) {
 		assert.Equal(t, int64(0), summary["delta.applied"])
 		assert.Equal(t, int64(1), summary["delta.fallbacks"])
 
-		assertNoBareCursorField(t, logs)
+		assertNoBareObjectFields(t, logs)
 	})
 }
 

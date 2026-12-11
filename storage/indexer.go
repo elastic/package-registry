@@ -347,14 +347,14 @@ func (i *Indexer) applyDelta(pd preparedDelta) deltaStats {
 	for _, p := range i.packageList {
 		key := p.Name + "-" + p.Version
 		if _, removed := pd.removeKeys[key]; removed {
-			i.logger.Debug("removed package", zap.String("package", key))
+			i.logger.Debug("removed package", zap.String("package.name", p.Name), zap.String("package.version", p.Version))
 			stats.removed++
 			continue
 		}
 		if newer, ok := pd.updateMap[key]; ok {
 			out = append(out, newer)
 			delete(pd.updateMap, key)
-			i.logger.Debug("updated package", zap.String("package", key))
+			i.logger.Debug("updated package", zap.String("package.name", p.Name), zap.String("package.version", p.Version))
 			stats.updated++
 		} else {
 			out = append(out, p)
@@ -365,7 +365,7 @@ func (i *Indexer) applyDelta(pd preparedDelta) deltaStats {
 		key := p.Name + "-" + p.Version
 		if _, exists := seen[key]; !exists {
 			out = append(out, p)
-			i.logger.Debug("added package", zap.String("package", key))
+			i.logger.Debug("added package", zap.String("package.name", p.Name), zap.String("package.version", p.Version))
 			stats.added++
 		}
 	}
