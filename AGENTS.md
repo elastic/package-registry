@@ -112,6 +112,32 @@ assert.True(t, result.IsValid)
 assert.Len(t, result.Items, 3)
 ```
 
+### Logging fields
+
+Logs are written as ECS JSON (`ecszap`) and ingested into a logs data stream with dynamic
+mapping. A field is mapped either as a value or as an object, never both: once `cursor.current`
+has been indexed, `cursor` is an object, and any line that logs a bare `cursor` value is
+rejected at ingest (and the other way round). Rejected lines are lost silently. When adding or
+reviewing a log line:
+
+- **Never use one key as both a value and a prefix.** `elapsed.time` together with
+  `elapsed.time.human` breaks, even in the same line. Use sibling keys (`event.duration`,
+  `elapsed.human`).
+- **Never log a bare ECS field set** such as `package`, `url`, `event`, `http`, `file`,
+  `source`, `service` or `user_agent`. Use a leaf field instead: `package.name`,
+  `package.version`, `url.full`, `http.request.method`, `event.duration`.
+- **Prefer ECS fields when one fits**, for example `event.duration` (nanoseconds, via
+  `zap.Duration`) for elapsed time.
+- **Registry-specific fields are objects too.** `cursor.*`, `delta.*` and `index.*` are
+  already logged with subfields, so use `cursor.current` / `cursor.next`, never `cursor`.
+- **Namespace keys you don't control.** Third-party loggers adapted to zap (for example
+  `go-retryablehttp` in `proxymode/logger.go`) map known keys to ECS and prefix the rest
+  (`retryablehttp.<key>`).
+- **Errors are safe.** Use `zap.Error(err)`; `ecszap` writes it as the ECS `error.*` object.
+  Don't log a string under `error`.
+- Before adding a new key, `grep` for it as a prefix (`"<key>.`) and as a full key (`"<key>"`)
+  across the repo; `debug` lines count too, since they are ingested when debug is enabled.
+
 ### CI shell script tests (bats)
 
 The shell scripts in `.buildkite/scripts/` are covered by [bats](https://github.com/bats-core/bats-core)
