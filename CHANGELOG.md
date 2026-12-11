@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bugfixes
 
-* Fix log fields that were logged both as a value and as an object, so the logs data stream no longer rejects those lines: `package` and `version` are now `package.name` and `package.version`, `loaded cursor file` logs `cursor.current`, `filesystem change detected` logs `fsnotify.event`, the SQL storage indexer logs `event.duration` and `elapsed.human` instead of `elapsed.time` and `elapsed.time.human`, and proxy mode request logs use `url.full` and `http.request.method`, with other HTTP client keys under `retryablehttp.*`. [#TBD](https://github.com/elastic/package-registry/pull/TBD)
+* Fix log fields that were logged both as a value and as an object, so the logs data stream no longer rejects those lines: `package` and `version` are now `package.name` and `package.version`, `loaded cursor file` logs `cursor.current`, `filesystem change detected` logs `fsnotify.event`, the SQL storage indexer logs `event.duration` and `elapsed.human` instead of `elapsed.time` and `elapsed.time.human`, and proxy mode request logs use `url.full` and `http.request.method`, with other HTTP client keys under `retryablehttp.*`. [#2354](https://github.com/elastic/package-registry/pull/2354)
 
 ### Added
 
