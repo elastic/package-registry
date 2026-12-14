@@ -21,6 +21,7 @@ import (
 	"go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
+	"github.com/elastic/package-registry/internal/benchtest"
 	internalStorage "github.com/elastic/package-registry/internal/storage"
 	"github.com/elastic/package-registry/internal/util"
 	"github.com/elastic/package-registry/packages"
@@ -178,7 +179,7 @@ func TestDeltaWithPackagesCopiedToUpdated(t *testing.T) {
 // index from benchmarkSearchIndexPath. Revision "2" is published once; each
 // iteration resets the cursor so updateIndex downloads and parses that index
 // again. Compare with BenchmarkIndexerUpdateIndex_IncrementalAllUpdated.
-// Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see heapMeter).
+// Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see benchtest.HeapMeter).
 func BenchmarkIndexerUpdateIndex_FullReload(b *testing.B) {
 	indexPath := benchmarkSearchIndexPath(b)
 
@@ -195,7 +196,7 @@ func BenchmarkIndexerUpdateIndex_FullReload(b *testing.B) {
 
 	fs, indexer.storageClient = internalStorage.UpdateFakeServer(b, fs, "2", indexPath)
 
-	heap := newHeapMeter(b)
+	heap := benchtest.NewHeapMeter(b)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		indexer.cursor = "1"
@@ -214,7 +215,7 @@ func BenchmarkIndexerUpdateIndex_FullReload(b *testing.B) {
 // update whose "updated" list is every package from the index at
 // benchmarkSearchIndexPath, copied unchanged. Compare with
 // BenchmarkIndexerUpdateIndex_FullReload.
-// Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see heapMeter).
+// Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see benchtest.HeapMeter).
 func BenchmarkIndexerUpdateIndex_IncrementalAllUpdated(b *testing.B) {
 	indexPath := benchmarkSearchIndexPath(b)
 
@@ -250,7 +251,7 @@ func BenchmarkIndexerUpdateIndex_IncrementalAllUpdated(b *testing.B) {
 	require.NoError(b, err, "incremental index update should succeed")
 	require.Equal(b, loaded, len(indexer.packageList))
 
-	heap := newHeapMeter(b)
+	heap := benchtest.NewHeapMeter(b)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		indexer.cursor = "1"

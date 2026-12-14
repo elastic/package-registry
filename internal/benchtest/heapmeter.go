@@ -2,7 +2,12 @@
 // or more contributor license agreements. Licensed under the Elastic License 2.0;
 // you may not use this file except in compliance with the Elastic License 2.0.
 
-package storage
+// Package benchtest provides helpers for benchmarks.
+//
+// Import it only from _test.go files: it depends on the testing package, which
+// must not be linked into the registry binary. TestNotInProductionBinary checks
+// this.
+package benchtest
 
 import (
 	"os"
@@ -12,14 +17,12 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/assert"
 )
 
-// heapMeterEnv enables heapMeter when set to a true value accepted by
+// HeapMeterEnv enables HeapMeter when set to a true value accepted by
 // strconv.ParseBool, such as "true" or "1". It is off by default because
-// measuring changes the conditions being timed: see heapMeter.Measure.
-const heapMeterEnv = "EPR_BENCHMARK_HEAP"
+// measuring changes the conditions being timed: see HeapMeter.Measure.
+const HeapMeterEnv = "EPR_BENCHMARK_HEAP"
 
 // heapObjectsMetric is the memory occupied by heap objects, live or not yet
 // swept. Reading it through runtime/metrics doesn't stop the world.
@@ -28,7 +31,7 @@ const heapObjectsMetric = "/memory/classes/heap/objects:bytes"
 // heapSampleInterval is how often the heap is sampled to find its peak.
 const heapSampleInterval = time.Millisecond
 
-// heapMeter measures the heap used by the operations of a benchmark, reported
+// HeapMeter measures the heap used by the operations of a benchmark, reported
 // as the average, per operation, of:
 //   - peak-heap-MB: the highest heap usage observed during the operation.
 //   - retained-heap-MB: the live heap left after the operation and a GC.
@@ -37,9 +40,9 @@ const heapSampleInterval = time.Millisecond
 // held by the benchmark setup (e.g. the fake GCS server) or left by earlier
 // benchmarks in the same process isn't counted.
 //
-// It only measures when heapMeterEnv is set; otherwise Measure just runs the
+// It only measures when HeapMeterEnv is set; otherwise Measure just runs the
 // operation and Report adds nothing.
-type heapMeter struct {
+type HeapMeter struct {
 	b        *testing.B
 	enabled  bool
 	ops      int
@@ -47,17 +50,19 @@ type heapMeter struct {
 	retained float64
 }
 
-func newHeapMeter(b *testing.B) *heapMeter {
+// NewHeapMeter returns a HeapMeter for b, enabled if HeapMeterEnv is set to a
+// true value. It fails the benchmark if HeapMeterEnv has an invalid value.
+func NewHeapMeter(b *testing.B) *HeapMeter {
 	b.Helper()
 	enabled := false
-	if value := os.Getenv(heapMeterEnv); value != "" {
+	if value := os.Getenv(HeapMeterEnv); value != "" {
 		var err error
 		enabled, err = strconv.ParseBool(value)
 		if err != nil {
-			b.Fatalf("invalid %s value %q: %v", heapMeterEnv, value, err)
+			b.Fatalf("invalid %s value %q: %v", HeapMeterEnv, value, err)
 		}
 	}
-	return &heapMeter{b: b, enabled: enabled}
+	return &HeapMeter{b: b, enabled: enabled}
 }
 
 // Measure runs op with the benchmark timer running, and records its heap
@@ -68,7 +73,7 @@ func newHeapMeter(b *testing.B) *heapMeter {
 // op returns the value whose memory should count as retained (e.g. the
 // indexer). It's kept alive until the retained heap is read; otherwise the
 // GC could free it as soon as op returns, if nothing else uses it later.
-func (m *heapMeter) Measure(op func() any) {
+func (m *HeapMeter) Measure(op func() any) {
 	if !m.enabled {
 		op()
 		return
@@ -119,7 +124,7 @@ func (m *heapMeter) Measure(op func() any) {
 }
 
 // Report adds the averaged heap metrics to the benchmark results.
-func (m *heapMeter) Report() {
+func (m *HeapMeter) Report() {
 	if m.ops == 0 {
 		return
 	}
@@ -132,49 +137,4 @@ func readHeapObjects() uint64 {
 	sample := []metrics.Sample{{Name: heapObjectsMetric}}
 	metrics.Read(sample)
 	return sample[0].Value.Uint64()
-}
-
-func runHeapMeterBenchmark(allocBytes int) testing.BenchmarkResult {
-	return testing.Benchmark(func(b *testing.B) {
-		heap := newHeapMeter(b)
-		for i := 0; i < b.N; i++ {
-			heap.Measure(func() any {
-				buf := make([]byte, allocBytes)
-				for j := range buf {
-					buf[j] = byte(j)
-				}
-				return buf
-			})
-		}
-		heap.Report()
-	})
-}
-
-func TestHeapMeter_Enabled(t *testing.T) {
-	t.Setenv(heapMeterEnv, "true")
-	const allocBytes = 32 << 20
-
-	result := runHeapMeterBenchmark(allocBytes)
-
-	// The buffer is returned by op, so it is still live both at the peak and
-	// when the retained heap is read.
-	assert.GreaterOrEqual(t, result.Extra["peak-heap-MB"], 32.0)
-	assert.GreaterOrEqual(t, result.Extra["retained-heap-MB"], 32.0)
-}
-
-func TestHeapMeter_DisabledByDefault(t *testing.T) {
-	t.Setenv(heapMeterEnv, "")
-
-	result := runHeapMeterBenchmark(1 << 20)
-
-	assert.NotContains(t, result.Extra, "peak-heap-MB")
-	assert.NotContains(t, result.Extra, "retained-heap-MB")
-}
-
-func TestHeapMeter_ExplicitlyDisabled(t *testing.T) {
-	t.Setenv(heapMeterEnv, "false")
-
-	result := runHeapMeterBenchmark(1 << 20)
-
-	assert.NotContains(t, result.Extra, "peak-heap-MB")
 }
