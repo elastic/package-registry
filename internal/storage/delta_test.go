@@ -5,6 +5,8 @@
 package storage
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"cloud.google.com/go/storage"
@@ -85,6 +87,89 @@ func TestLoadSearchIndexDelta_AllFields(t *testing.T) {
 	assert.Equal(t, "existpkg", delta.Updated[0].PackageManifest.Name)
 	assert.Equal(t, "oldpkg", delta.Removed[0].Name)
 	_ = server
+}
+
+func TestLoadSearchIndexDelta_KeyOrderAndUnknownField(t *testing.T) {
+	server, client := newDeltaServer(t, `{
+		"removed":[{"name":"oldpkg","version":"1.0.0"}],
+		"extra":{"ignored":true},
+		"updated":[{"package_manifest":{"name":"existpkg","version":"2.1.0","type":"integration"}}],
+		"added":[{"package_manifest":{"name":"newpkg","version":"1.0.0","type":"integration"}}]
+	}`)
+
+	delta, err := loadSearchIndexDelta(t.Context(), zap.NewNop(), client, FakePackageStorageBucketInternal, "", cursor{Current: "1"})
+	require.NoError(t, err)
+	require.Len(t, delta.Added, 1)
+	require.Len(t, delta.Updated, 1)
+	require.Len(t, delta.Removed, 1)
+	assert.Equal(t, "newpkg", delta.Added[0].PackageManifest.Name)
+	assert.Equal(t, "existpkg", delta.Updated[0].PackageManifest.Name)
+	assert.Equal(t, "oldpkg", delta.Removed[0].Name)
+	_ = server
+}
+
+// TestDecodeSearchIndexDelta_MatchesDecode checks that streaming the delta
+// accepts and rejects the same documents as decoding it in one go did, so that
+// a malformed file still makes the indexer fall back to a full sync.
+func TestDecodeSearchIndexDelta_MatchesDecode(t *testing.T) {
+	const pkg = `{"package_manifest":{"name":"p","version":"1.0.0","type":"integration"}}`
+	const otherPkg = `{"package_manifest":{"name":"q","version":"2.0.0","type":"integration"}}`
+	cases := []struct {
+		name                    string
+		body                    string
+		wantErr                 bool
+		added, updated, removed int
+	}{
+		{name: "all fields", body: `{"added":[` + pkg + `],"updated":[` + pkg + `],"removed":[{"name":"r","version":"1"}]}`, added: 1, updated: 1, removed: 1},
+		{name: "empty object", body: `{}`},
+		{name: "literal null", body: `null`},
+		{name: "null arrays", body: `{"added":null,"updated":null,"removed":null}`},
+		{name: "unknown fields", body: `{"version":3,"extra":{"a":[1]},"added":[` + pkg + `]}`, added: 1},
+		{name: "case-insensitive keys", body: `{"Added":[` + pkg + `],"UPDATED":[` + pkg + `]}`, added: 1, updated: 1},
+		{name: "repeated key keeps last", body: `{"added":[` + pkg + `,` + pkg + `],"added":[` + otherPkg + `]}`, added: 1},
+		{name: "trailing data ignored", body: `{"added":[]} trailing`},
+		{name: "empty file", body: ``, wantErr: true},
+		{name: "whitespace only", body: " \n", wantErr: true},
+		{name: "top-level array", body: `[` + pkg + `]`, wantErr: true},
+		{name: "truncated after array", body: `{"added":[` + pkg + `]`, wantErr: true},
+		{name: "truncated after comma", body: `{"added":[` + pkg + `],`, wantErr: true},
+		{name: "truncated inside array", body: `{"added":[` + pkg, wantErr: true},
+		{name: "array field is object", body: `{"added":{}}`, wantErr: true},
+		{name: "invalid element", body: `{"removed":[1]}`, wantErr: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var want SearchIndexDelta
+			wantErr := json.NewDecoder(strings.NewReader(c.body)).Decode(&want)
+			assert.Equal(t, c.wantErr, wantErr != nil, "unexpected result from json.Decoder.Decode: %v", wantErr)
+
+			delta, err := decodeSearchIndexDelta(json.NewDecoder(strings.NewReader(c.body)))
+			if c.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, delta)
+			// nil and empty slices are equivalent for the indexer, which only ranges over them.
+			assert.Equal(t, nilIfEmpty(want), nilIfEmpty(*delta))
+			assert.Len(t, delta.Added, c.added)
+			assert.Len(t, delta.Updated, c.updated)
+			assert.Len(t, delta.Removed, c.removed)
+		})
+	}
+}
+
+func nilIfEmpty(d SearchIndexDelta) SearchIndexDelta {
+	if len(d.Added) == 0 {
+		d.Added = nil
+	}
+	if len(d.Updated) == 0 {
+		d.Updated = nil
+	}
+	if len(d.Removed) == 0 {
+		d.Removed = nil
+	}
+	return d
 }
 
 func TestLoadSearchIndexDelta_MissingFile_ReturnsError(t *testing.T) {

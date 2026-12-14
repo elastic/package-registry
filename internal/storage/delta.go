@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"cloud.google.com/go/storage"
 	"go.elastic.co/apm/v2"
@@ -51,11 +52,124 @@ func loadSearchIndexDelta(ctx context.Context, logger *zap.Logger, storageClient
 	}
 	defer objectReader.Close()
 
+	return decodeSearchIndexDelta(json.NewDecoder(objectReader))
+}
+
+// decodeSearchIndexDelta parses a delta document, streaming each array one
+// element at a time as loadSearchIndexAll does for "packages": dec.Decode of the
+// whole document would keep the raw delta in memory for the entire parse.
+//
+// It accepts the same documents as dec.Decode(&SearchIndexDelta{}) did, and
+// rejects what it rejected: an empty or truncated file must fail so the indexer
+// falls back to a full sync instead of applying a partial delta.
+func decodeSearchIndexDelta(dec *json.Decoder) (*SearchIndexDelta, error) {
 	var delta SearchIndexDelta
-	if err := json.NewDecoder(objectReader).Decode(&delta); err != nil {
-		return nil, fmt.Errorf("can't decode the delta file: %w", err)
+
+	token, err := dec.Token()
+	if err != nil {
+		return nil, fmt.Errorf("unexpected error while reading delta file: %w", err)
+	}
+	if token == nil {
+		// A literal null decodes to an empty delta.
+		return &delta, nil
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '{' {
+		return nil, fmt.Errorf("expected opening object in delta file, found %v", token)
+	}
+
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return nil, fmt.Errorf("unexpected error while reading delta file: %w", err)
+		}
+		key, ok := token.(string)
+		if !ok {
+			return nil, fmt.Errorf("expected object key in delta file, found %v", token)
+		}
+		// encoding/json matches field names case-insensitively, and a repeated
+		// key replaces the earlier value: each case resets its slice to match.
+		switch {
+		case strings.EqualFold(key, "added"):
+			delta.Added = nil
+			err = streamJSONArray(dec, func() error {
+				var entry packageIndexEntry
+				if err := dec.Decode(&entry); err != nil {
+					return fmt.Errorf("unexpected error parsing added package from delta file: %w", err)
+				}
+				delta.Added = append(delta.Added, entry)
+				return nil
+			})
+		case strings.EqualFold(key, "updated"):
+			delta.Updated = nil
+			err = streamJSONArray(dec, func() error {
+				var entry packageIndexEntry
+				if err := dec.Decode(&entry); err != nil {
+					return fmt.Errorf("unexpected error parsing updated package from delta file: %w", err)
+				}
+				delta.Updated = append(delta.Updated, entry)
+				return nil
+			})
+		case strings.EqualFold(key, "removed"):
+			delta.Removed = nil
+			err = streamJSONArray(dec, func() error {
+				var ref removedPackageRef
+				if err := dec.Decode(&ref); err != nil {
+					return fmt.Errorf("unexpected error parsing removed package from delta file: %w", err)
+				}
+				delta.Removed = append(delta.Removed, ref)
+				return nil
+			})
+		default:
+			// Keep the decoder aligned when the file contains a field this
+			// version does not know about.
+			var skipped json.RawMessage
+			err = dec.Decode(&skipped)
+			if err != nil {
+				err = fmt.Errorf("unexpected error while skipping delta field %q: %w", key, err)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	token, err = dec.Token()
+	if err != nil {
+		return nil, fmt.Errorf("unexpected error while reading delta file: %w", err)
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '}' {
+		return nil, fmt.Errorf("expected closing object in delta file, found %v", token)
 	}
 	return &delta, nil
+}
+
+// streamJSONArray reads one JSON array from dec, which must be positioned at
+// the value of an object key, and calls decodeElem for each element. A null
+// value is read as an empty array.
+func streamJSONArray(dec *json.Decoder, decodeElem func() error) error {
+	token, err := dec.Token()
+	if err != nil {
+		return fmt.Errorf("unexpected error while reading delta file: %w", err)
+	}
+	if token == nil {
+		return nil
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '[' {
+		return fmt.Errorf("expected opening array, found %v", token)
+	}
+	for dec.More() {
+		if err := decodeElem(); err != nil {
+			return err
+		}
+	}
+	token, err = dec.Token()
+	if err != nil {
+		return fmt.Errorf("unexpected error while reading delta file: %w", err)
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != ']' {
+		return fmt.Errorf("expected closing array, found %v", token)
+	}
+	return nil
 }
 
 // LoadSearchIndexDelta reads and parses the delta file for the given cursor value.
