@@ -86,8 +86,11 @@ func decodeSearchIndexDelta(dec *json.Decoder) (*SearchIndexDelta, error) {
 		if !ok {
 			return nil, fmt.Errorf("expected object key in delta file, found %v", token)
 		}
-		// encoding/json matches field names case-insensitively, and a repeated
-		// key replaces the earlier value: each case resets its slice to match.
+		// Keys match case-insensitively, as in encoding/json. A repeated key
+		// replaces the earlier list, so each case resets its slice first.
+		// encoding/json would instead decode the second array into the
+		// elements of the first, field by field, but a delta file never
+		// repeats a key.
 		switch {
 		case strings.EqualFold(key, "added"):
 			delta.Added = nil

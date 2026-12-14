@@ -126,7 +126,7 @@ func TestDecodeSearchIndexDelta_MatchesDecode(t *testing.T) {
 		{name: "null arrays", body: `{"added":null,"updated":null,"removed":null}`},
 		{name: "unknown fields", body: `{"version":3,"extra":{"a":[1]},"added":[` + pkg + `]}`, added: 1},
 		{name: "case-insensitive keys", body: `{"Added":[` + pkg + `],"UPDATED":[` + pkg + `]}`, added: 1, updated: 1},
-		{name: "repeated key keeps last", body: `{"added":[` + pkg + `,` + pkg + `],"added":[` + otherPkg + `]}`, added: 1},
+		{name: "repeated key replaces earlier list", body: `{"added":[` + pkg + `,` + pkg + `],"added":[` + otherPkg + `]}`, added: 1},
 		{name: "trailing data ignored", body: `{"added":[]} trailing`},
 		{name: "empty file", body: ``, wantErr: true},
 		{name: "whitespace only", body: " \n", wantErr: true},
