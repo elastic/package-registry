@@ -16,3 +16,6 @@ tests-report-bats.xml
 # Folders defined in the Makefile
 bats_tests/
 tmp_bats_exec/
+
+# Reports written by the review-pr agent skill
+.agents/review-pr-output-*.md
