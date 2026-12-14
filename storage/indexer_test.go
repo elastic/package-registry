@@ -5,7 +5,9 @@
 package storage
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sync"
@@ -59,33 +61,11 @@ func BenchmarkInit(b *testing.B) {
 	}
 }
 
-func BenchmarkIndexerUpdateIndex(b *testing.B) {
-	// given
-	fs := internalStorage.PrepareFakeServer(b, "testdata/search-index-all-full.json")
-	defer func() { fs.Stop() }()
-
-	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
-	indexer := NewIndexer(logger, internalStorage.ClientNoAuth(fs), FakeIndexerOptions)
-	defer indexer.Close(b.Context())
-
-	err := indexer.Init(b.Context())
-	require.NoError(b, err)
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		b.StopTimer()
-		revision := fmt.Sprintf("%d", i+2)
-		fs, indexer.storageClient = internalStorage.UpdateFakeServer(b, fs, revision, "testdata/search-index-all-full.json")
-		b.StartTimer()
-		err = indexer.updateIndex(b.Context())
-		require.NoError(b, err, "index should be updated successfully")
-	}
-}
-
 // BenchmarkIndexerUpdateIndex_Incremental measures the cost of applying a small
 // delta (1 package added) against a large in-memory index (search-index-all-full.json,
-// ~1139 packages). Compare directly with BenchmarkIndexerUpdateIndex which does a
-// full reload of the same index every poll cycle.
+// ~1139 packages). Compare directly with BenchmarkIndexerUpdateIndex_FullReload, which
+// does a full reload of the same index (unless EPR_BENCHMARK_INDEX names another one)
+// every poll cycle.
 //
 // The delta server is set up once at revision "2" (lexicographically > "1", the
 // initial revision from PrepareFakeServer). Each iteration resets the indexer cursor
@@ -123,6 +103,166 @@ func BenchmarkIndexerUpdateIndex_Incremental(b *testing.B) {
 		err = indexer.updateIndex(b.Context())
 		require.NoError(b, err, "incremental index update should succeed")
 	}
+}
+
+// defaultBenchmarkSearchIndexPath is the search index the update benchmarks use
+// unless EPR_BENCHMARK_INDEX names another one.
+const defaultBenchmarkSearchIndexPath = "testdata/search-index-all-full.json"
+
+// benchmarkSearchIndexPath returns the search-index-all.json file named by
+// EPR_BENCHMARK_INDEX, such as a copy of the production index (~16k packages),
+// or defaultBenchmarkSearchIndexPath when the variable is unset.
+func benchmarkSearchIndexPath(b *testing.B) string {
+	b.Helper()
+	path := os.Getenv("EPR_BENCHMARK_INDEX")
+	if path == "" {
+		path = defaultBenchmarkSearchIndexPath
+	}
+	info, err := os.Stat(path)
+	require.NoError(b, err, "EPR_BENCHMARK_INDEX")
+	b.SetBytes(info.Size())
+	return path
+}
+
+// deltaWithPackagesCopiedToUpdated wraps the index "packages" array as the
+// delta "updated" list. Package objects are copied unchanged; no field is
+// rewritten. The index must be a {"packages":[...]} document. A pretty-printed
+// one, such as defaultBenchmarkSearchIndexPath, is compacted first; a compact
+// one, such as the production index, is used as is, without an extra copy.
+func deltaWithPackagesCopiedToUpdated(indexContent []byte) ([]byte, error) {
+	const prefix = `{"packages":`
+	indexContent = bytes.TrimSpace(indexContent)
+	if !bytes.HasPrefix(indexContent, []byte(prefix)) {
+		var compacted bytes.Buffer
+		if err := json.Compact(&compacted, indexContent); err != nil {
+			return nil, fmt.Errorf("can't compact search index: %w", err)
+		}
+		indexContent = compacted.Bytes()
+	}
+	if !bytes.HasPrefix(indexContent, []byte(prefix)) || !bytes.HasSuffix(indexContent, []byte("}")) {
+		return nil, fmt.Errorf("search index must be a {\"packages\":[...]} document")
+	}
+	packagesArray := indexContent[len(prefix) : len(indexContent)-1]
+	if len(packagesArray) == 0 || packagesArray[0] != '[' {
+		return nil, fmt.Errorf("search index packages field is not an array")
+	}
+	delta := make([]byte, 0, len(packagesArray)+len(`{"added":[],"updated":,"removed":[]}`))
+	delta = append(delta, `{"added":[],"updated":`...)
+	delta = append(delta, packagesArray...)
+	delta = append(delta, `,"removed":[]}`...)
+	return delta, nil
+}
+
+func TestDeltaWithPackagesCopiedToUpdated(t *testing.T) {
+	index := []byte(`{"packages":[{"package_manifest":{"name":"a","version":"1.0.0"}}]}`)
+	delta, err := deltaWithPackagesCopiedToUpdated(index)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"added":[],"updated":[{"package_manifest":{"name":"a","version":"1.0.0"}}],"removed":[]}`, string(delta))
+
+	prettyIndex := []byte("{\n  \"packages\": [\n    {\"package_manifest\": {\"name\": \"a\", \"version\": \"1.0.0\"}}\n  ]\n}\n")
+	delta, err = deltaWithPackagesCopiedToUpdated(prettyIndex)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"added":[],"updated":[{"package_manifest":{"name":"a","version":"1.0.0"}}],"removed":[]}`, string(delta))
+
+	_, err = deltaWithPackagesCopiedToUpdated([]byte(`{"packages":{}}`))
+	assert.Error(t, err)
+
+	_, err = deltaWithPackagesCopiedToUpdated([]byte(`{"cursor":"1","packages":[]}`))
+	assert.Error(t, err)
+
+	_, err = deltaWithPackagesCopiedToUpdated([]byte(`{"packages":[`))
+	assert.Error(t, err)
+}
+
+// BenchmarkIndexerUpdateIndex_FullReload measures a full reload of the search
+// index from benchmarkSearchIndexPath. Revision "2" is published once; each
+// iteration resets the cursor so updateIndex downloads and parses that index
+// again. Compare with BenchmarkIndexerUpdateIndex_IncrementalAllUpdated.
+// Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see heapMeter).
+func BenchmarkIndexerUpdateIndex_FullReload(b *testing.B) {
+	indexPath := benchmarkSearchIndexPath(b)
+
+	fs := internalStorage.PrepareFakeServer(b, indexPath)
+	defer func() { fs.Stop() }()
+
+	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
+	indexer := NewIndexer(logger, internalStorage.ClientNoAuth(fs), FakeIndexerOptions)
+	defer indexer.Close(b.Context())
+
+	err := indexer.Init(b.Context())
+	require.NoError(b, err)
+	b.Logf("loaded %d packages", len(indexer.packageList))
+
+	fs, indexer.storageClient = internalStorage.UpdateFakeServer(b, fs, "2", indexPath)
+
+	heap := newHeapMeter(b)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		indexer.cursor = "1"
+		heap.Measure(func() any {
+			err = indexer.updateIndex(b.Context())
+			require.NoError(b, err, "index should be updated successfully")
+			return indexer
+		})
+		// Guard against an iteration that returns early with "cursor is up-to-date".
+		require.Equal(b, "2", indexer.cursor, "updateIndex should move the cursor to the published revision")
+	}
+	heap.Report()
+}
+
+// BenchmarkIndexerUpdateIndex_IncrementalAllUpdated measures an incremental
+// update whose "updated" list is every package from the index at
+// benchmarkSearchIndexPath, copied unchanged. Compare with
+// BenchmarkIndexerUpdateIndex_FullReload.
+// Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see heapMeter).
+func BenchmarkIndexerUpdateIndex_IncrementalAllUpdated(b *testing.B) {
+	indexPath := benchmarkSearchIndexPath(b)
+
+	indexContent, err := os.ReadFile(indexPath)
+	require.NoError(b, err)
+	deltaContent, err := deltaWithPackagesCopiedToUpdated(indexContent)
+	require.NoError(b, err)
+	indexContent = nil
+
+	fs := internalStorage.PrepareFakeServer(b, indexPath)
+	defer func() { fs.Stop() }()
+
+	incrementalOptions := IndexerOptions{
+		PackageStorageBucketInternal: "gs://" + internalStorage.FakePackageStorageBucketInternal,
+		WatchInterval:                0,
+		IncrementalUpdates:           true,
+	}
+
+	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
+	indexer := NewIndexer(logger, internalStorage.ClientNoAuth(fs), incrementalOptions)
+	defer indexer.Close(b.Context())
+
+	err = indexer.Init(b.Context())
+	require.NoError(b, err)
+	loaded := len(indexer.packageList)
+	b.Logf("loaded %d packages; delta updated entries are the index packages, copied unchanged", loaded)
+
+	fs, indexer.storageClient = internalStorage.UpdateFakeServerWithDelta(b, fs, "2", deltaContent)
+
+	// Confirm the delta replaces every package in place and does not change the count.
+	indexer.cursor = "1"
+	err = indexer.updateIndex(b.Context())
+	require.NoError(b, err, "incremental index update should succeed")
+	require.Equal(b, loaded, len(indexer.packageList))
+
+	heap := newHeapMeter(b)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		indexer.cursor = "1"
+		heap.Measure(func() any {
+			err = indexer.updateIndex(b.Context())
+			require.NoError(b, err, "incremental index update should succeed")
+			return indexer
+		})
+		// Guard against an iteration that returns early with "cursor is up-to-date".
+		require.Equal(b, "2", indexer.cursor, "updateIndex should move the cursor to the published revision")
+	}
+	heap.Report()
 }
 
 func BenchmarkIndexerGet(b *testing.B) {
