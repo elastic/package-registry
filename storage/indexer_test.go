@@ -61,33 +61,11 @@ func BenchmarkInit(b *testing.B) {
 	}
 }
 
-func BenchmarkIndexerUpdateIndex(b *testing.B) {
-	// given
-	fs := internalStorage.PrepareFakeServer(b, "testdata/search-index-all-full.json")
-	defer func() { fs.Stop() }()
-
-	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
-	indexer := NewIndexer(logger, internalStorage.ClientNoAuth(fs), FakeIndexerOptions)
-	defer indexer.Close(b.Context())
-
-	err := indexer.Init(b.Context())
-	require.NoError(b, err)
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		b.StopTimer()
-		revision := fmt.Sprintf("%d", i+2)
-		fs, indexer.storageClient = internalStorage.UpdateFakeServer(b, fs, revision, "testdata/search-index-all-full.json")
-		b.StartTimer()
-		err = indexer.updateIndex(b.Context())
-		require.NoError(b, err, "index should be updated successfully")
-	}
-}
-
 // BenchmarkIndexerUpdateIndex_Incremental measures the cost of applying a small
 // delta (1 package added) against a large in-memory index (search-index-all-full.json,
-// ~1139 packages). Compare directly with BenchmarkIndexerUpdateIndex which does a
-// full reload of the same index every poll cycle.
+// ~1139 packages). Compare directly with BenchmarkIndexerUpdateIndex_FullReload, which
+// does a full reload of the same index (unless EPR_BENCHMARK_INDEX names another one)
+// every poll cycle.
 //
 // The delta server is set up once at revision "2" (lexicographically > "1", the
 // initial revision from PrepareFakeServer). Each iteration resets the indexer cursor
