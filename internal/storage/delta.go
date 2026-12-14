@@ -62,6 +62,10 @@ func loadSearchIndexDelta(ctx context.Context, logger *zap.Logger, storageClient
 // It accepts the same documents as dec.Decode(&SearchIndexDelta{}) did, and
 // rejects what it rejected: an empty or truncated file must fail so the indexer
 // falls back to a full sync instead of applying a partial delta.
+//
+// Each of the "added", "updated" and "removed" keys is expected to appear at
+// most once in the document. If one is repeated, its last list replaces the
+// earlier ones.
 func decodeSearchIndexDelta(dec *json.Decoder) (*SearchIndexDelta, error) {
 	var delta SearchIndexDelta
 
