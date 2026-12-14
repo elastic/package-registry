@@ -40,6 +40,20 @@ const heapSampleInterval = time.Millisecond
 // held by the benchmark setup (e.g. the fake GCS server) or left by earlier
 // benchmarks in the same process isn't counted.
 //
+// peak-heap-MB includes garbage not yet collected, so it depends on GC pacing:
+// a larger live heap before the operation (the setup above, or an index kept
+// alive during a reload) delays the next GC and raises the peak. Compare it
+// between runs of the same benchmark (e.g. before and after a change), not
+// across benchmarks. It's the metric closest to what the process needs to
+// avoid running out of memory. If the memory actually needed is ever of
+// interest, the maximum of /gc/heap/live:bytes sampled during the operation
+// (the live heap marked by the last GC) is much less sensitive to pacing.
+//
+// Only the Go heap is measured: memory allocated outside it, such as by
+// SQLite through modernc.org/libc, isn't included. With file databases, as
+// in the SQL indexer benchmarks and in production, that's mostly SQLite's
+// page cache, a few MB.
+//
 // It only measures when HeapMeterEnv is set; otherwise Measure just runs the
 // operation and Report adds nothing.
 type HeapMeter struct {

@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap/zapcore"
 
+	"github.com/elastic/package-registry/internal/benchtest"
 	"github.com/elastic/package-registry/internal/database"
 	"github.com/elastic/package-registry/internal/util"
 	"github.com/elastic/package-registry/packages"
@@ -49,14 +50,20 @@ func TestSQLInit(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// BenchmarkSQLInit measures the initial load of the search index from
+// benchmarkSearchIndexPath into an empty database.
+// Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see benchtest.HeapMeter).
 func BenchmarkSQLInit(b *testing.B) {
 	// given
 	rootFolder := b.TempDir()
 
-	fs := PrepareFakeServer(b, "../../storage/testdata/search-index-all-full.json")
+	indexPath := benchmarkSearchIndexPath(b)
+	fs := PrepareFakeServer(b, indexPath)
 	defer fs.Stop()
 
 	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
+	heap := benchtest.NewHeapMeter(b)
+	var loaded int
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		// Databases must be created inside the loop: indexer.Close() closes both of
@@ -78,19 +85,31 @@ func BenchmarkSQLInit(b *testing.B) {
 		indexer := NewIndexer(logger, ClientNoAuth(fs), options)
 		b.StartTimer()
 
-		err = indexer.Init(b.Context())
-		require.NoError(b, err)
+		heap.Measure(func() any {
+			err = indexer.Init(b.Context())
+			require.NoError(b, err)
+			return indexer
+		})
 
 		b.StopTimer()
+		loaded = sqlIndexerPackageCount(b, indexer)
 		require.NoError(b, indexer.Close(b.Context()))
 		// Keep disk usage bounded, these databases are not small.
 		require.NoError(b, os.RemoveAll(folder))
 		b.StartTimer()
 	}
+	heap.Report()
+	benchtest.ReportIndexBytes(b, indexPath)
+	benchtest.ReportPackages(b, loaded)
 }
 
+// BenchmarkSQLIndexerUpdateIndex measures a full update of the database from
+// the search index at benchmarkSearchIndexPath, published under a new revision
+// before every iteration.
+// Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see benchtest.HeapMeter).
 func BenchmarkSQLIndexerUpdateIndex(b *testing.B) {
 	// given
+	indexPath := benchmarkSearchIndexPath(b)
 	folder := b.TempDir()
 	dbPath := filepath.Join(folder, "test.db")
 	db, err := database.NewFileSQLDB(database.FileSQLDBOptions{Path: dbPath})
@@ -103,7 +122,7 @@ func BenchmarkSQLIndexerUpdateIndex(b *testing.B) {
 	options, err := CreateFakeIndexerOptions(db, swapDb)
 	require.NoError(b, err)
 
-	fs := PrepareFakeServer(b, "../../storage/testdata/search-index-all-full.json")
+	fs := PrepareFakeServer(b, indexPath)
 	defer func() { fs.Stop() }()
 
 	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
@@ -116,17 +135,31 @@ func BenchmarkSQLIndexerUpdateIndex(b *testing.B) {
 	b.Logf("Elapsed time init database: %s", time.Since(start))
 	require.NoError(b, err)
 
+	heap := benchtest.NewHeapMeter(b)
+	var loaded int
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		b.StopTimer()
 		revision := fmt.Sprintf("%d", i+2)
-		fs, indexer.storageClient = UpdateFakeServer(b, fs, revision, "../../storage/testdata/search-index-all-full.json")
+		fs, indexer.storageClient = UpdateFakeServer(b, fs, revision, indexPath)
 		b.StartTimer()
 		start = time.Now()
-		err = indexer.updateIndex(b.Context())
+		heap.Measure(func() any {
+			err = indexer.updateIndex(b.Context())
+			require.NoError(b, err, "index should be updated successfully")
+			return indexer
+		})
 		b.Logf("Elapsed time updating database: %s", time.Since(start))
-		require.NoError(b, err, "index should be updated successfully")
+
+		b.StopTimer()
+		// Guard against an iteration that returns early with "cursor is up-to-date".
+		require.Equal(b, revision, indexer.cursor, "updateIndex should move the cursor to the published revision")
+		loaded = sqlIndexerPackageCount(b, indexer)
+		b.StartTimer()
 	}
+	heap.Report()
+	benchtest.ReportIndexBytes(b, indexPath)
+	benchtest.ReportPackages(b, loaded)
 }
 
 func BenchmarkSQLIndexerGet(b *testing.B) {
@@ -143,7 +176,7 @@ func BenchmarkSQLIndexerGet(b *testing.B) {
 	options, err := CreateFakeIndexerOptions(db, swapDb)
 	require.NoError(b, err)
 
-	fs := PrepareFakeServer(b, "../../storage/testdata/search-index-all-full.json")
+	fs := PrepareFakeServer(b, benchmarkSearchIndexPath(b))
 	defer fs.Stop()
 
 	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
@@ -153,6 +186,7 @@ func BenchmarkSQLIndexerGet(b *testing.B) {
 
 	err = indexer.Init(b.Context())
 	require.NoError(b, err)
+	loaded := sqlIndexerPackageCount(b, indexer)
 
 	var discoveryPackageFilter packages.Filter
 	discoveryFilterDataset, err := packages.NewDiscoveryFilter("fields:process.pid")
@@ -197,6 +231,7 @@ func BenchmarkSQLIndexerGet(b *testing.B) {
 		}})
 		indexer.Get(b.Context(), &packages.GetOptions{Filter: &discoveryPackageFilter})
 	}
+	benchtest.ReportPackages(b, loaded)
 }
 
 func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
@@ -213,7 +248,7 @@ func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
 	options, err := CreateFakeIndexerOptions(db, swapDb)
 	require.NoError(b, err)
 
-	fs := PrepareFakeServer(b, "../../storage/testdata/search-index-all-full.json")
+	fs := PrepareFakeServer(b, benchmarkSearchIndexPath(b))
 	defer fs.Stop()
 
 	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
@@ -224,6 +259,7 @@ func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
 
 	err = indexer.Init(ctx)
 	require.NoError(b, err)
+	loaded := sqlIndexerPackageCount(b, indexer)
 
 	skipJSON := true
 	b.ResetTimer()
@@ -254,6 +290,36 @@ func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
 			Experimental:   true,
 		}, SkipPackageData: skipJSON})
 	}
+	benchtest.ReportPackages(b, loaded)
+}
+
+// defaultBenchmarkSearchIndexPath is the search index the benchmarks use
+// unless EPR_BENCHMARK_INDEX names another one.
+const defaultBenchmarkSearchIndexPath = "../../storage/testdata/search-index-all-full.json"
+
+// benchmarkSearchIndexPath returns the search-index-all.json file named by
+// EPR_BENCHMARK_INDEX, such as a copy of the production index (~16k packages),
+// or defaultBenchmarkSearchIndexPath when the variable is unset (see
+// benchtest.SearchIndexPath).
+func benchmarkSearchIndexPath(b *testing.B) string {
+	b.Helper()
+	path, err := benchtest.SearchIndexPath(defaultBenchmarkSearchIndexPath)
+	require.NoError(b, err)
+	return path
+}
+
+// sqlIndexerPackageCount returns the number of packages of the current cursor
+// in the current database of the indexer.
+func sqlIndexerPackageCount(b *testing.B, indexer *SQLIndexer) int {
+	b.Helper()
+	count := 0
+	options := &database.SQLOptions{CurrentCursor: indexer.cursor, SkipPackageData: true}
+	err := (*indexer.current).AllFunc(b.Context(), "packages", options, func(context.Context, *database.Package) error {
+		count++
+		return nil
+	})
+	require.NoError(b, err)
+	return count
 }
 
 func TestSQLGet_ListPackages(t *testing.T) {

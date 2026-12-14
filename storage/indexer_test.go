@@ -71,8 +71,8 @@ func BenchmarkInit(b *testing.B) {
 		b.StartTimer()
 	}
 	heap.Report()
-	reportIndexBytes(b, indexPath)
-	reportLoadedPackages(b, loaded)
+	benchtest.ReportIndexBytes(b, indexPath)
+	benchtest.ReportPackages(b, loaded)
 }
 
 // BenchmarkIndexerUpdateIndex_Incremental measures the cost of applying a small
@@ -118,7 +118,7 @@ func BenchmarkIndexerUpdateIndex_Incremental(b *testing.B) {
 		err = indexer.updateIndex(b.Context())
 		require.NoError(b, err, "incremental index update should succeed")
 	}
-	reportLoadedPackages(b, loaded)
+	benchtest.ReportPackages(b, loaded)
 }
 
 // defaultBenchmarkSearchIndexPath is the search index the update benchmarks use
@@ -134,23 +134,6 @@ func benchmarkSearchIndexPath(b *testing.B) string {
 	path, err := benchtest.SearchIndexPath(defaultBenchmarkSearchIndexPath)
 	require.NoError(b, err)
 	return path
-}
-
-// reportIndexBytes reports the size of the search index at path as the bytes
-// processed per operation (MB/s), for benchmarks that process the whole index
-// in every operation.
-func reportIndexBytes(b *testing.B, path string) {
-	b.Helper()
-	info, err := os.Stat(path)
-	require.NoError(b, err)
-	b.SetBytes(info.Size())
-}
-
-// reportLoadedPackages reports the number of packages in the index loaded by
-// the benchmark, so results show which index they were measured with. Call it
-// after b.ResetTimer, which deletes the metrics reported before it.
-func reportLoadedPackages(b *testing.B, loaded int) {
-	b.ReportMetric(float64(loaded), "packages")
 }
 
 // deltaWithPackagesCopiedToUpdated wraps the index "packages" array as the
@@ -237,8 +220,8 @@ func BenchmarkIndexerUpdateIndex_FullReload(b *testing.B) {
 		require.Equal(b, "2", indexer.cursor, "updateIndex should move the cursor to the published revision")
 	}
 	heap.Report()
-	reportIndexBytes(b, indexPath)
-	reportLoadedPackages(b, loaded)
+	benchtest.ReportIndexBytes(b, indexPath)
+	benchtest.ReportPackages(b, loaded)
 }
 
 // BenchmarkIndexerUpdateIndex_IncrementalAllUpdated measures an incremental
@@ -293,8 +276,8 @@ func BenchmarkIndexerUpdateIndex_IncrementalAllUpdated(b *testing.B) {
 		require.Equal(b, "2", indexer.cursor, "updateIndex should move the cursor to the published revision")
 	}
 	heap.Report()
-	reportIndexBytes(b, indexPath)
-	reportLoadedPackages(b, loaded)
+	benchtest.ReportIndexBytes(b, indexPath)
+	benchtest.ReportPackages(b, loaded)
 }
 
 // BenchmarkIndexerGet measures package listings with common filters on the
@@ -332,7 +315,7 @@ func BenchmarkIndexerGet(b *testing.B) {
 			SpecMax:     semver.MustParse("3.3.0"),
 		}})
 	}
-	reportLoadedPackages(b, loaded)
+	benchtest.ReportPackages(b, loaded)
 }
 
 func TestGet_ListPackages(t *testing.T) {

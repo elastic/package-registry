@@ -5,9 +5,6 @@
 package storage
 
 import (
-	"encoding/json"
-	"flag"
-	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -22,9 +19,9 @@ import (
 func TestBenchmarksLoadSearchIndexEnv(t *testing.T) {
 	const indexPath = "testdata/search-index-all-small.json"
 	t.Setenv(benchtest.SearchIndexEnv, indexPath)
-	setBenchtime(t, "1x")
-	expected := countIndexPackages(t, indexPath)
-	require.NotEqual(t, countIndexPackages(t, defaultBenchmarkSearchIndexPath), expected,
+	benchtest.SetBenchtime(t, "1x")
+	expected := benchtest.CountIndexPackages(t, indexPath)
+	require.NotEqual(t, benchtest.CountIndexPackages(t, defaultBenchmarkSearchIndexPath), expected,
 		"the index used here must differ from the default one")
 
 	benchmarks := map[string]func(*testing.B){
@@ -42,26 +39,4 @@ func TestBenchmarksLoadSearchIndexEnv(t *testing.T) {
 			assert.Equal(t, float64(expected), result.Extra["packages"], "packages loaded by the benchmark")
 		})
 	}
-}
-
-// setBenchtime sets -test.benchtime for the duration of the test, so that
-// testing.Benchmark runs each benchmark the given number of times.
-func setBenchtime(t *testing.T, value string) {
-	t.Helper()
-	benchtime := flag.Lookup("test.benchtime")
-	require.NotNil(t, benchtime)
-	previous := benchtime.Value.String()
-	require.NoError(t, benchtime.Value.Set(value))
-	t.Cleanup(func() { _ = benchtime.Value.Set(previous) })
-}
-
-func countIndexPackages(t *testing.T, path string) int {
-	t.Helper()
-	content, err := os.ReadFile(path)
-	require.NoError(t, err)
-	var index struct {
-		Packages []json.RawMessage `json:"packages"`
-	}
-	require.NoError(t, json.Unmarshal(content, &index))
-	return len(index.Packages)
 }
