@@ -112,15 +112,15 @@ const defaultBenchmarkSearchIndexPath = "testdata/search-index-all-full.json"
 
 // benchmarkSearchIndexPath returns the search-index-all.json file named by
 // EPR_BENCHMARK_INDEX, such as a copy of the production index (~16k packages),
-// or defaultBenchmarkSearchIndexPath when the variable is unset.
+// or defaultBenchmarkSearchIndexPath when the variable is unset (see
+// benchtest.SearchIndexPath). It reports the file size as the bytes processed
+// per operation.
 func benchmarkSearchIndexPath(b *testing.B) string {
 	b.Helper()
-	path := os.Getenv("EPR_BENCHMARK_INDEX")
-	if path == "" {
-		path = defaultBenchmarkSearchIndexPath
-	}
+	path, err := benchtest.SearchIndexPath(defaultBenchmarkSearchIndexPath)
+	require.NoError(b, err)
 	info, err := os.Stat(path)
-	require.NoError(b, err, "EPR_BENCHMARK_INDEX")
+	require.NoError(b, err)
 	b.SetBytes(info.Size())
 	return path
 }
