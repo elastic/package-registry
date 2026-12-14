@@ -48,7 +48,7 @@ func loadCursor(ctx context.Context, logger *zap.Logger, storageClient *storage.
 		return nil, fmt.Errorf("can't decode the cursor file: %w", err)
 	}
 
-	logger.Debug("loaded cursor file", zap.String("cursor", c.String()))
+	logger.Debug("loaded cursor file", zap.String("cursor.current", c.Current))
 	return &c, nil
 }
 

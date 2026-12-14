@@ -314,7 +314,7 @@ func (i *FileSystemIndexer) watchPackageFileSystem(ctx context.Context) {
 				continue
 			}
 
-			i.logger.Debug("filesystem change detected", zap.String("event", event.String()), zap.String("indexer", i.label))
+			i.logger.Debug("filesystem change detected", zap.String("fsnotify.event", event.String()), zap.String("indexer", i.label))
 			const debounceDelay = 1 * time.Second
 			debouncer.Reset(debounceDelay)
 		case <-debouncer.C:

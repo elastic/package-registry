@@ -315,8 +315,8 @@ func NewPackage(logger *zap.Logger, basePath string, fsBuilder FileSystemBuilder
 	for i, c := range p.Categories {
 		if _, ok := Categories[c]; !ok {
 			logger.Warn("package uses an unknown category, will be ignored",
-				zap.String("package", p.Name),
-				zap.String("version", p.Version),
+				zap.String("package.name", p.Name),
+				zap.String("package.version", p.Version),
 				zap.String("category", c))
 			continue
 		}
