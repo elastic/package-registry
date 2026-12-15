@@ -459,3 +459,9 @@ While developing on a new branch, there are some [Magefile targets](https://gith
     - Examples to use this target:
       - a new package is added under `testdata/package`
       - the `storage/testdata/search-index-all-full.json` file is updated with new packages or new fields.
+
+### Running Benchmarks
+
+There are Go benchmarks for loading and updating the package index with the storage indexers,
+and for building the API responses. They can run against a copy of the production index and
+report heap metrics. See [docs/benchmarks.md](./docs/benchmarks.md).
