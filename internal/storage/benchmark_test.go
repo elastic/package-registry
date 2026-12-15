@@ -13,10 +13,12 @@ import (
 	"github.com/elastic/package-registry/internal/benchtest"
 )
 
-// TestSQLBenchmarksLoadSearchIndexEnv checks that the SQL indexer benchmarks
-// load the search index named by EPR_BENCHMARK_INDEX, so a run against a
-// production snapshot can't silently measure the default fixture instead.
-func TestSQLBenchmarksLoadSearchIndexEnv(t *testing.T) {
+// TestSQLBenchmarksRun runs every SQL indexer benchmark once on a small index.
+// CI doesn't run benchmarks, so this is what catches a broken one. It also
+// checks that they load the search index named by EPR_BENCHMARK_INDEX, so a run
+// against a production snapshot can't silently measure the default fixture
+// instead. Add new benchmarks of this package here.
+func TestSQLBenchmarksRun(t *testing.T) {
 	const indexPath = "../../storage/testdata/search-index-all-small.json"
 	t.Setenv(benchtest.SearchIndexEnv, indexPath)
 	benchtest.SetBenchtime(t, "1x")

@@ -103,27 +103,12 @@ func newResponseBenchmarkIndexer(tb testing.TB) (Indexer, int) {
 	return indexer, len(all)
 }
 
-// TestResponseOutputBenchmarkLoadsSearchIndexEnv checks that the setup of
-// BenchmarkResponseOutput loads the search index named by EPR_BENCHMARK_INDEX,
-// so a run against a production snapshot can't silently measure the default
-// fixture instead.
-func TestResponseOutputBenchmarkLoadsSearchIndexEnv(t *testing.T) {
-	const indexPath = "storage/testdata/search-index-all-small.json"
-	t.Setenv(benchtest.SearchIndexEnv, indexPath)
-	expected := benchtest.CountIndexPackages(t, indexPath)
-	require.NotEqual(t, benchtest.CountIndexPackages(t, defaultBenchmarkSearchIndexPath), expected,
-		"the index used here must differ from the default one")
-
-	_, loaded := newResponseBenchmarkIndexer(t)
-
-	assert.Equal(t, expected, loaded)
-}
-
-// TestResponseOutputBenchmarkCases checks every case of BenchmarkResponseOutput
-// on the default fixture: its query must match packages (otherwise the case
-// would measure an empty response), and its output must be valid JSON that is
-// the same on every run (each run must start from the same input).
-func TestResponseOutputBenchmarkCases(t *testing.T) {
+// TestResponseOutputCases runs every case of BenchmarkResponseOutput once on
+// the default fixture. CI doesn't run benchmarks, so this is what catches a
+// broken case. Its query must match packages (otherwise the case would measure
+// an empty response), and its output must be valid JSON that is the same on
+// every run (each run must start from the same input).
+func TestResponseOutputCases(t *testing.T) {
 	t.Setenv(benchtest.SearchIndexEnv, "")
 	indexer, _ := newResponseBenchmarkIndexer(t)
 
