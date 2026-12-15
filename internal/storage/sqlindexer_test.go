@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -239,6 +240,27 @@ func BenchmarkSQLIndexerGet(b *testing.B) {
 	benchtest.ReportPackages(b, loaded)
 }
 
+type sqlLookupTarget struct {
+	name, version string
+}
+
+// sqlLookupTargets returns the packages BenchmarkSQLIndexerGetStaticsAndArtifacts
+// looks up: aws-1.16.4 and zoom-1.2.1, as in the default fixture and the
+// production index, or the first and the last package of the index when it
+// lacks any of them.
+func sqlLookupTargets(all packages.Packages) []sqlLookupTarget {
+	targets := []sqlLookupTarget{{"aws", "1.16.4"}, {"zoom", "1.2.1"}}
+	for _, target := range targets {
+		if !slices.ContainsFunc(all, func(p *packages.Package) bool {
+			return p.Name == target.name && p.Version == target.version
+		}) {
+			first, last := all[0], all[len(all)-1]
+			return []sqlLookupTarget{{first.Name, first.Version}, {last.Name, last.Version}}
+		}
+	}
+	return targets
+}
+
 func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
 	// given
 	folder := b.TempDir()
@@ -264,36 +286,36 @@ func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
 
 	err = indexer.Init(ctx)
 	require.NoError(b, err)
-	loaded := sqlIndexerPackageCount(b, indexer)
+	all, err := indexer.Get(ctx, &packages.GetOptions{SkipPackageData: true})
+	require.NoError(b, err)
+	loaded := len(all)
 
-	skipJSON := true
+	// Mimic the calls of the static and artifacts handlers.
+	targets := sqlLookupTargets(all)
+	lookup := func(target sqlLookupTarget) (packages.Packages, error) {
+		return indexer.Get(ctx, &packages.GetOptions{Filter: &packages.Filter{
+			PackageName:    target.name,
+			PackageVersion: target.version,
+			Prerelease:     true,
+			Experimental:   true,
+		}, SkipPackageData: true})
+	}
+	// Measure lookups that find their package, not misses.
+	for _, target := range targets {
+		found, err := lookup(target)
+		require.NoError(b, err)
+		require.Len(b, found, 1, "the index should have %s-%s", target.name, target.version)
+	}
+
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		// Mimic call to static handler
-		indexer.Get(context.Background(), &packages.GetOptions{Filter: &packages.Filter{
-			PackageName:    "aws",
-			PackageVersion: "1.16.4",
-			Prerelease:     true,
-			Experimental:   true,
-		}, SkipPackageData: skipJSON})
-		indexer.Get(context.Background(), &packages.GetOptions{Filter: &packages.Filter{
-			PackageName:    "zoom",
-			PackageVersion: "1.2.1",
-			Prerelease:     true,
-			Experimental:   true,
-		}, SkipPackageData: skipJSON})
-		indexer.Get(context.Background(), &packages.GetOptions{Filter: &packages.Filter{
-			PackageName:    "aws",
-			PackageVersion: "1.16.4",
-			Prerelease:     true,
-			Experimental:   true,
-		}, SkipPackageData: skipJSON})
-		indexer.Get(context.Background(), &packages.GetOptions{Filter: &packages.Filter{
-			PackageName:    "zoom",
-			PackageVersion: "1.2.1",
-			Prerelease:     true,
-			Experimental:   true,
-		}, SkipPackageData: skipJSON})
+		for range 2 {
+			for _, target := range targets {
+				if _, err := lookup(target); err != nil {
+					b.Fatal(err)
+				}
+			}
+		}
 	}
 	benchtest.ReportPackages(b, loaded)
 }
