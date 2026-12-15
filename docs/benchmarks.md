@@ -93,6 +93,7 @@ of the code, run both several times, alternating between them, and compare the r
 git worktree add --detach /tmp/epr-base main   # the version to compare with
 
 BENCH='.'
+rm -f /tmp/base.txt /tmp/new.txt   # the loop appends to them
 for i in 1 2 3 4 5 6; do
   (cd /tmp/epr-base && go test -run '^$' -bench "$BENCH" -benchtime=1x -benchmem -timeout 60m \
      ./storage ./internal/storage . | grep -E '^(Benchmark|goos|goarch|pkg|cpu)' >> /tmp/base.txt)
@@ -107,7 +108,8 @@ git worktree remove /tmp/epr-base
 - Use the same Go toolchain on both sides (`GOTOOLCHAIN=<version>` if needed), unless the
   toolchain is what is being compared.
 - Run them on an otherwise idle machine, with the same `EPR_BENCHMARK_INDEX` and
-  `EPR_BENCHMARK_HEAP` on both sides.
+  `EPR_BENCHMARK_HEAP` on both sides. Give `EPR_BENCHMARK_INDEX` as an absolute path: the
+  base side runs from the other worktree, and a relative path wouldn't name the same file.
 - Check the `packages` metric is the same on both sides.
 
 ## Adding benchmarks
