@@ -59,14 +59,19 @@ var responseOutputCases = []responseOutputCase{
 // index handlers do between indexer.Get returning and the response body being
 // ready: mostly encoding it as JSON. indexer.Get itself is measured by the
 // indexer benchmarks. The index is loaded once (see
-// defaultBenchmarkSearchIndexPath), and the input of every case is prepared
-// once.
+// defaultBenchmarkSearchIndexPath), and the input of a case is prepared once,
+// only if the case is selected with -bench.
 func BenchmarkResponseOutput(b *testing.B) {
 	indexer, loaded := newResponseBenchmarkIndexer(b)
 
 	for _, c := range responseOutputCases {
-		output := c.prepare(b, indexer)
+		// Go runs a sub-benchmark several times with a growing b.N: prepare
+		// the case on the first run and reuse it in the next ones.
+		var output responseOutput
 		b.Run(c.name, func(b *testing.B) {
+			if output == nil {
+				output = c.prepare(b, indexer)
+			}
 			ctx := b.Context()
 
 			var size int
