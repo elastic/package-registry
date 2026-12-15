@@ -4,12 +4,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [unreleased](https://github.com/elastic/package-registry/compare/v1.41.2...main)
+## [v1.42.0](https://github.com/elastic/package-registry/compare/v1.41.2...v1.42.0)
 
 ### Breaking changes
 
 ### Bugfixes
 
+* Update Go runtime to 1.26.12. [#2367](https://github.com/elastic/package-registry/pull/2367)
 * Fix log fields that were logged both as a value and as an object, so the logs data stream no longer rejects those lines: `package` and `version` are now `package.name` and `package.version`, `loaded cursor file` logs `cursor.current`, `filesystem change detected` logs `fsnotify.event`, the SQL storage indexer logs `event.duration` and `elapsed.human` instead of `elapsed.time` and `elapsed.time.human`, and proxy mode request logs use `url.full` and `http.request.method`, with other HTTP client keys under `retryablehttp.*`. [#2354](https://github.com/elastic/package-registry/pull/2354)
 * Reduce memory used by storage indexer incremental updates by streaming `search-index-delta.json` instead of decoding it in one go. [#2365](https://github.com/elastic/package-registry/pull/2365)
 
