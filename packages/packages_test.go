@@ -6,9 +6,11 @@ package packages
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -1449,4 +1451,69 @@ func TestPackagesSort(t *testing.T) {
 		assert.Equal(t, "b_pkg", pkgs[3].Name)
 		assert.Equal(t, "10.0.0", pkgs[3].Version)
 	})
+}
+
+func TestPackagesSortVersionOrder(t *testing.T) {
+	cases := []struct {
+		title string
+		// versions in the expected order.
+		versions []string
+		// notStrictSemver is set when the versions aren't strict semver: a
+		// package can't be loaded with them, so only the packages without a
+		// parsed version (the fallback of Less) are checked.
+		notStrictSemver bool
+	}{
+		{title: "releases in numeric order", versions: []string{"1.2.0", "1.10.0", "2.0.0"}},
+		{title: "pre-releases before their release", versions: []string{"1.0.0-beta1", "1.0.0-rc1", "1.0.0"}},
+		{title: "numeric pre-release parts in numeric order", versions: []string{"1.0.0-beta.2", "1.0.0-beta.10", "1.0.0"}},
+		{title: "loose semver in numeric order", versions: []string{"1.2", "1.10"}, notStrictSemver: true},
+		{title: "not semver in string order", versions: []string{"a-version", "b-version"}, notStrictSemver: true},
+	}
+	for _, c := range cases {
+		t.Run(c.title, func(t *testing.T) {
+			if !c.notStrictSemver {
+				var loaded Packages
+				for _, v := range slices.Backward(c.versions) {
+					loaded = append(loaded, loadedPackage(t, "apache", v))
+				}
+				sort.Sort(loaded)
+				assert.Equal(t, c.versions, packageVersions(loaded), "loaded packages")
+			}
+
+			var notParsed Packages
+			for _, v := range slices.Backward(c.versions) {
+				notParsed = append(notParsed, &Package{BasePackage: BasePackage{Name: "apache", Version: v}})
+			}
+			sort.Sort(notParsed)
+			assert.Equal(t, c.versions, packageVersions(notParsed), "packages without a parsed version")
+		})
+	}
+
+	t.Run("only one package with a parsed version", func(t *testing.T) {
+		pkgs := Packages{
+			loadedPackage(t, "apache", "1.10.0"),
+			{BasePackage: BasePackage{Name: "apache", Version: "1.2.0"}},
+		}
+		sort.Sort(pkgs)
+		assert.Equal(t, []string{"1.2.0", "1.10.0"}, packageVersions(pkgs))
+	})
+}
+
+// loadedPackage returns a package decoded from JSON, as the storage indexers
+// load them, so its runtime fields, such as the parsed version, are set.
+func loadedPackage(t testing.TB, name, version string) *Package {
+	t.Helper()
+	var p Package
+	err := json.Unmarshal(fmt.Appendf(nil, `{"name": %q, "version": %q}`, name, version), &p)
+	require.NoError(t, err)
+	require.NotNil(t, p.versionSemVer)
+	return &p
+}
+
+func packageVersions(pkgs Packages) []string {
+	versions := make([]string, len(pkgs))
+	for i, p := range pkgs {
+		versions[i] = p.Version
+	}
+	return versions
 }
