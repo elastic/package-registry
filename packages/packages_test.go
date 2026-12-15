@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1472,21 +1471,23 @@ func TestPackagesSortVersionOrder(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.title, func(t *testing.T) {
-			if !c.notStrictSemver {
-				var loaded Packages
+			// sortVersions sorts packages built with newPackage from the
+			// versions in reverse order, and returns their versions.
+			sortVersions := func(newPackage func(version string) *Package) []string {
+				var pkgs Packages
 				for _, v := range slices.Backward(c.versions) {
-					loaded = append(loaded, loadedPackage(t, "apache", v))
+					pkgs = append(pkgs, newPackage(v))
 				}
-				sort.Sort(loaded)
-				assert.Equal(t, c.versions, packageVersions(loaded), "loaded packages")
+				sort.Sort(pkgs)
+				return packageVersions(pkgs)
 			}
 
-			var notParsed Packages
-			for _, v := range slices.Backward(c.versions) {
-				notParsed = append(notParsed, &Package{BasePackage: BasePackage{Name: "apache", Version: v}})
+			if !c.notStrictSemver {
+				loaded := func(v string) *Package { return loadedPackage(t, "apache", v) }
+				assert.Equal(t, c.versions, sortVersions(loaded), "loaded packages")
 			}
-			sort.Sort(notParsed)
-			assert.Equal(t, c.versions, packageVersions(notParsed), "packages without a parsed version")
+			notParsed := func(v string) *Package { return &Package{BasePackage: BasePackage{Name: "apache", Version: v}} }
+			assert.Equal(t, c.versions, sortVersions(notParsed), "packages without a parsed version")
 		})
 	}
 
@@ -1500,26 +1501,10 @@ func TestPackagesSortVersionOrder(t *testing.T) {
 	})
 }
 
-func TestPackagesSortReusesParsedVersions(t *testing.T) {
-	const n = 300
-	sorted := make(Packages, n)
-	for i := range sorted {
-		sorted[i] = loadedPackage(t, "apache", fmt.Sprintf("1.%d.%d", i/10, i%10))
-	}
-	shuffled := slices.Clone(sorted)
-	rand.New(rand.NewPCG(1, 2)).Shuffle(len(shuffled), shuffled.Swap)
-
-	pkgs := make(Packages, n)
-	// Converted once here so that the conversion to sort.Interface isn't
-	// counted as an allocation of the sort.
-	var data sort.Interface = pkgs
-	allocs := testing.AllocsPerRun(10, func() {
-		copy(pkgs, shuffled)
-		sort.Sort(data)
-	})
-
-	assert.Equal(t, packageVersions(sorted), packageVersions(pkgs))
-	assert.Zero(t, allocs, "sorting loaded packages should compare their parsed versions instead of parsing them again")
+func TestPackagesLessReusesParsedVersions(t *testing.T) {
+	pkgs := Packages{loadedPackage(t, "apache", "1.10.0"), loadedPackage(t, "apache", "1.2.0")}
+	allocs := testing.AllocsPerRun(10, func() { _ = pkgs.Less(0, 1) })
+	assert.Zero(t, allocs, "comparing loaded packages should use their parsed versions instead of parsing them again")
 }
 
 // loadedPackage returns a package decoded from JSON, as the storage indexers

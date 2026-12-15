@@ -22,6 +22,14 @@ func TestLatestPackagesVersion(t *testing.T) {
 		p.Version = version
 		return p
 	}
+	// newLoadedPackage decodes the package from JSON, as the storage
+	// indexers load them, so its version is also parsed.
+	newLoadedPackage := func(name string, version string) *packages.Package {
+		var p packages.Package
+		err := json.Unmarshal(fmt.Appendf(nil, `{"name": %q, "version": %q}`, name, version), &p)
+		require.NoError(t, err)
+		return &p
+	}
 
 	cases := []struct {
 		title    string
@@ -95,6 +103,24 @@ func TestLatestPackagesVersion(t *testing.T) {
 				newPackage("foo", "1.0.0"),
 			},
 		},
+		{
+			title: "loaded packages with multiple versions",
+			source: packages.Packages{
+				newLoadedPackage("foo", "1.9.0"),
+				newLoadedPackage("bar", "2.0.0-rc1"),
+				newLoadedPackage("foo", "1.0.0-rc1"),
+				newLoadedPackage("foo", "1.10.0"),
+				newLoadedPackage("bar", "2.0.0"),
+				newLoadedPackage("foo", "1.10.0-beta1"),
+				newLoadedPackage("bar", "1.10.0"),
+				newLoadedPackage("foo", "1.0.0"),
+				newLoadedPackage("bar", "2.0.0-beta1"),
+			},
+			expected: packages.Packages{
+				newLoadedPackage("bar", "2.0.0"),
+				newLoadedPackage("foo", "1.10.0"),
+			},
+		},
 	}
 
 	for _, c := range cases {
@@ -104,17 +130,4 @@ func TestLatestPackagesVersion(t *testing.T) {
 		})
 	}
 
-	t.Run("loaded packages", func(t *testing.T) {
-		var source packages.Packages
-		for _, v := range []string{"1.9.0", "1.0.0-rc1", "1.10.0", "1.10.0-beta1", "1.0.0"} {
-			var p packages.Package
-			err := json.Unmarshal(fmt.Appendf(nil, `{"name": "foo", "version": %q}`, v), &p)
-			require.NoError(t, err)
-			source = append(source, &p)
-		}
-
-		result := latestPackagesVersion(source)
-		require.Len(t, result, 1)
-		assert.Equal(t, "1.10.0", result[0].Version)
-	})
 }
