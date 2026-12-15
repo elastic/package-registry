@@ -247,7 +247,7 @@ type sqlLookupTarget struct {
 // sqlLookupTargets returns the packages BenchmarkSQLIndexerGetStaticsAndArtifacts
 // looks up: aws-1.16.4 and zoom-1.2.1, as in the default fixture and the
 // production index, or the first and the last package of the index when it
-// lacks any of them.
+// lacks any of them. all must not be empty.
 func sqlLookupTargets(all packages.Packages) []sqlLookupTarget {
 	targets := []sqlLookupTarget{{"aws", "1.16.4"}, {"zoom", "1.2.1"}}
 	for _, target := range targets {
@@ -288,6 +288,7 @@ func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
 	require.NoError(b, err)
 	all, err := indexer.Get(ctx, &packages.GetOptions{SkipPackageData: true})
 	require.NoError(b, err)
+	require.NotEmpty(b, all, "the index should have packages to look up")
 	loaded := len(all)
 
 	// Mimic the calls of the static and artifacts handlers.
