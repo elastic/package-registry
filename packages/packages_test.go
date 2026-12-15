@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1497,6 +1498,28 @@ func TestPackagesSortVersionOrder(t *testing.T) {
 		sort.Sort(pkgs)
 		assert.Equal(t, []string{"1.2.0", "1.10.0"}, packageVersions(pkgs))
 	})
+}
+
+func TestPackagesSortReusesParsedVersions(t *testing.T) {
+	const n = 300
+	sorted := make(Packages, n)
+	for i := range sorted {
+		sorted[i] = loadedPackage(t, "apache", fmt.Sprintf("1.%d.%d", i/10, i%10))
+	}
+	shuffled := slices.Clone(sorted)
+	rand.New(rand.NewPCG(1, 2)).Shuffle(len(shuffled), shuffled.Swap)
+
+	pkgs := make(Packages, n)
+	// Converted once here so that the conversion to sort.Interface isn't
+	// counted as an allocation of the sort.
+	var data sort.Interface = pkgs
+	allocs := testing.AllocsPerRun(10, func() {
+		copy(pkgs, shuffled)
+		sort.Sort(data)
+	})
+
+	assert.Equal(t, packageVersions(sorted), packageVersions(pkgs))
+	assert.Zero(t, allocs, "sorting loaded packages should compare their parsed versions instead of parsing them again")
 }
 
 // loadedPackage returns a package decoded from JSON, as the storage indexers
