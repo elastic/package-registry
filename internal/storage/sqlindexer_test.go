@@ -110,7 +110,8 @@ func BenchmarkSQLInit(b *testing.B) {
 
 // BenchmarkSQLIndexerUpdateIndex measures a full update of the database from
 // the benchmark search index (see defaultBenchmarkSearchIndexPath), published
-// under a new revision before every iteration.
+// once as revision 2. Every iteration resets the cursor to revision 1, so the
+// indexer loads revision 2 again.
 // Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see benchtest.HeapMeter).
 func BenchmarkSQLIndexerUpdateIndex(b *testing.B) {
 	// given
@@ -140,14 +141,15 @@ func BenchmarkSQLIndexerUpdateIndex(b *testing.B) {
 	b.Logf("Elapsed time init database: %s", time.Since(start))
 	require.NoError(b, err)
 
+	// Publish the new revision once: UpdateFakeServer keeps every previous
+	// revision, so publishing one per iteration would add a copy of the index
+	// to the fake server every time.
+	fs, indexer.storageClient = UpdateFakeServer(b, fs, "2", indexPath)
+
 	heap := benchtest.NewHeapMeter(b)
-	var loaded int
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		b.StopTimer()
-		revision := fmt.Sprintf("%d", i+2)
-		fs, indexer.storageClient = UpdateFakeServer(b, fs, revision, indexPath)
-		b.StartTimer()
+		indexer.cursor = "1"
 		start = time.Now()
 		heap.Measure(func() any {
 			err = indexer.updateIndex(b.Context())
@@ -155,15 +157,11 @@ func BenchmarkSQLIndexerUpdateIndex(b *testing.B) {
 			return indexer
 		})
 		b.Logf("Elapsed time updating database: %s", time.Since(start))
-
-		b.StopTimer()
 		// Guard against an iteration that returns early with "cursor is up-to-date".
-		require.Equal(b, revision, indexer.cursor, "updateIndex should move the cursor to the published revision")
-		if i == 0 {
-			loaded = sqlIndexerPackageCount(b, indexer)
-		}
-		b.StartTimer()
+		require.Equal(b, "2", indexer.cursor, "updateIndex should move the cursor to the published revision")
 	}
+	b.StopTimer()
+	loaded := sqlIndexerPackageCount(b, indexer)
 	heap.Report()
 	benchtest.ReportIndexBytes(b, indexPath)
 	benchtest.ReportPackages(b, loaded)
