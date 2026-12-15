@@ -17,7 +17,7 @@ func TestSearchIndexPath_DefaultWhenUnset(t *testing.T) {
 	defaultPath := writeFile(t, "default.json")
 	t.Setenv(SearchIndexEnv, "")
 
-	path, err := SearchIndexPath(defaultPath)
+	path, err := searchIndexPath(defaultPath)
 
 	require.NoError(t, err)
 	assert.Equal(t, defaultPath, path)
@@ -28,7 +28,7 @@ func TestSearchIndexPath_FromEnv(t *testing.T) {
 	envPath := writeFile(t, "production.json")
 	t.Setenv(SearchIndexEnv, envPath)
 
-	path, err := SearchIndexPath(defaultPath)
+	path, err := searchIndexPath(defaultPath)
 
 	require.NoError(t, err)
 	assert.Equal(t, envPath, path)
@@ -39,7 +39,7 @@ func TestSearchIndexPath_MissingEnvFile(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.json")
 	t.Setenv(SearchIndexEnv, missing)
 
-	_, err := SearchIndexPath(defaultPath)
+	_, err := searchIndexPath(defaultPath)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), SearchIndexEnv)
@@ -50,9 +50,10 @@ func TestSearchIndexPath_MissingDefaultFile(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.json")
 	t.Setenv(SearchIndexEnv, "")
 
-	_, err := SearchIndexPath(missing)
+	_, err := searchIndexPath(missing)
 
 	require.Error(t, err)
+	assert.Contains(t, err.Error(), SearchIndexEnv)
 	assert.Contains(t, err.Error(), missing)
 }
 

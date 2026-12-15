@@ -117,7 +117,7 @@ CI doesn't run benchmarks, only tests. To catch a broken benchmark, the tests
 `TestResponseOutputCases` (`.`) run every benchmark, or every case of
 `BenchmarkResponseOutput`, once on a small index. When adding a benchmark:
 
-- Add it to the test of its package.
+- Add it to the test of its package, which runs them with `benchtest.RunBenchmarksOnce`.
 - Load the index from `EPR_BENCHMARK_INDEX` when it makes sense (see
   `benchtest.SearchIndexPath`), and report the `packages` metric (`benchtest.ReportPackages`).
 - Import `internal/benchtest` only from `_test.go` files: it must not end up in the registry

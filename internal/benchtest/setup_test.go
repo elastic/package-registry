@@ -20,7 +20,7 @@ func TestSetBenchtime(t *testing.T) {
 	previous := benchtime.Value.String()
 
 	t.Run("set", func(t *testing.T) {
-		SetBenchtime(t, "1x")
+		setBenchtime(t, "1x")
 
 		assert.Equal(t, "1x", benchtime.Value.String())
 		result := testing.Benchmark(func(b *testing.B) {
@@ -38,13 +38,13 @@ func TestCountIndexPackages(t *testing.T) {
 	content := `{"packages":[{"package_manifest":{"name":"a"}},{"package_manifest":{"name":"b"}}]}`
 	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
 
-	assert.Equal(t, 2, CountIndexPackages(t, path))
+	assert.Equal(t, 2, countIndexPackages(t, path))
 }
 
 func TestReportIndexBytes(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "index.json")
 	require.NoError(t, os.WriteFile(path, make([]byte, 1234), 0o644))
-	SetBenchtime(t, "1x")
+	setBenchtime(t, "1x")
 
 	result := testing.Benchmark(func(b *testing.B) {
 		for i := 0; i < b.N; i++ {
@@ -56,7 +56,7 @@ func TestReportIndexBytes(t *testing.T) {
 }
 
 func TestReportPackages(t *testing.T) {
-	SetBenchtime(t, "1x")
+	setBenchtime(t, "1x")
 
 	result := testing.Benchmark(func(b *testing.B) {
 		b.ResetTimer()
@@ -66,4 +66,24 @@ func TestReportPackages(t *testing.T) {
 	})
 
 	assert.Equal(t, 42.0, result.Extra["packages"])
+}
+
+func TestRunBenchmarksOnce(t *testing.T) {
+	dir := t.TempDir()
+	indexPath := filepath.Join(dir, "small.json")
+	require.NoError(t, os.WriteFile(indexPath, []byte(`{"packages":[{"package_manifest":{"name":"a"}}]}`), 0o644))
+	defaultPath := filepath.Join(dir, "default.json")
+	require.NoError(t, os.WriteFile(defaultPath, []byte(`{"packages":[]}`), 0o644))
+
+	runs := 0
+	RunBenchmarksOnce(t, indexPath, defaultPath, map[string]func(*testing.B){
+		"reports the packages of the index": func(b *testing.B) {
+			for i := 0; i < b.N; i++ {
+				runs++
+			}
+			ReportPackages(b, countIndexPackages(b, SearchIndexPath(b, defaultPath)))
+		},
+	})
+
+	assert.Equal(t, 1, runs, "the benchmark runs once")
 }

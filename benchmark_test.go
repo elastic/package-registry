@@ -24,7 +24,8 @@ import (
 )
 
 // defaultBenchmarkSearchIndexPath is the search index BenchmarkResponseOutput
-// uses unless EPR_BENCHMARK_INDEX names another one.
+// uses unless EPR_BENCHMARK_INDEX names another one (see
+// benchtest.SearchIndexPath).
 const defaultBenchmarkSearchIndexPath = "storage/testdata/search-index-all-full.json"
 
 // responseOutput builds the body of a response from an input prepared
@@ -57,13 +58,15 @@ var responseOutputCases = []responseOutputCase{
 // BenchmarkResponseOutput measures what the /search, /categories and package
 // index handlers do between indexer.Get returning and the response body being
 // ready: mostly encoding it as JSON. indexer.Get itself is measured by the
-// indexer benchmarks. The index is loaded once, from benchmarkSearchIndexPath.
+// indexer benchmarks. The index is loaded once (see
+// defaultBenchmarkSearchIndexPath), and the input of every case is prepared
+// once.
 func BenchmarkResponseOutput(b *testing.B) {
 	indexer, loaded := newResponseBenchmarkIndexer(b)
 
 	for _, c := range responseOutputCases {
+		output := c.prepare(b, indexer)
 		b.Run(c.name, func(b *testing.B) {
-			output := c.prepare(b, indexer)
 			ctx := b.Context()
 
 			var size int
@@ -87,10 +90,7 @@ func BenchmarkResponseOutput(b *testing.B) {
 // production. It returns the indexer and the number of packages loaded.
 func newResponseBenchmarkIndexer(tb testing.TB) (Indexer, int) {
 	tb.Helper()
-	indexPath, err := benchtest.SearchIndexPath(defaultBenchmarkSearchIndexPath)
-	require.NoError(tb, err)
-
-	fs := internalStorage.PrepareFakeServer(tb, indexPath)
+	fs := internalStorage.PrepareFakeServer(tb, benchtest.SearchIndexPath(tb, defaultBenchmarkSearchIndexPath))
 	tb.Cleanup(fs.Stop)
 
 	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
@@ -112,7 +112,6 @@ func TestResponseOutputCases(t *testing.T) {
 	t.Setenv(benchtest.SearchIndexEnv, "")
 	indexer, _ := newResponseBenchmarkIndexer(t)
 
-	require.NotEmpty(t, responseOutputCases)
 	for _, c := range responseOutputCases {
 		t.Run(c.name, func(t *testing.T) {
 			output := c.prepare(t, indexer)

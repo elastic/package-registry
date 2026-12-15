@@ -7,37 +7,17 @@ package storage
 import (
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"github.com/elastic/package-registry/internal/benchtest"
 )
 
-// TestSQLBenchmarksRun runs every SQL indexer benchmark once on a small index.
-// CI doesn't run benchmarks, so this is what catches a broken one. It also
-// checks that they load the search index named by EPR_BENCHMARK_INDEX, so a run
-// against a production snapshot can't silently measure the default fixture
-// instead. Add new benchmarks of this package here.
+// TestSQLBenchmarksRun runs every SQL indexer benchmark once on a small index:
+// CI doesn't run benchmarks, so this is what catches a broken one (see
+// benchtest.RunBenchmarksOnce). Add new benchmarks of this package here.
 func TestSQLBenchmarksRun(t *testing.T) {
-	const indexPath = "../../storage/testdata/search-index-all-small.json"
-	t.Setenv(benchtest.SearchIndexEnv, indexPath)
-	benchtest.SetBenchtime(t, "1x")
-	expected := benchtest.CountIndexPackages(t, indexPath)
-	require.NotEqual(t, benchtest.CountIndexPackages(t, defaultBenchmarkSearchIndexPath), expected,
-		"the index used here must differ from the default one")
-
-	benchmarks := map[string]func(*testing.B){
+	benchtest.RunBenchmarksOnce(t, "../../storage/testdata/search-index-all-small.json", defaultBenchmarkSearchIndexPath, map[string]func(*testing.B){
 		"SQLInit":                          BenchmarkSQLInit,
 		"SQLIndexerUpdateIndex":            BenchmarkSQLIndexerUpdateIndex,
 		"SQLIndexerGet":                    BenchmarkSQLIndexerGet,
 		"SQLIndexerGetStaticsAndArtifacts": BenchmarkSQLIndexerGetStaticsAndArtifacts,
-	}
-	for name, benchmark := range benchmarks {
-		t.Run(name, func(t *testing.T) {
-			result := testing.Benchmark(benchmark)
-
-			require.Positive(t, result.N, "the benchmark failed")
-			assert.Equal(t, float64(expected), result.Extra["packages"], "packages loaded by the benchmark")
-		})
-	}
+	})
 }

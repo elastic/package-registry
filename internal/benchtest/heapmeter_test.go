@@ -28,6 +28,7 @@ func runHeapMeterBenchmark(allocBytes int) testing.BenchmarkResult {
 
 func TestHeapMeter_Enabled(t *testing.T) {
 	t.Setenv(HeapMeterEnv, "true")
+	setBenchtime(t, "1x")
 	const allocBytes = 32 << 20
 
 	result := runHeapMeterBenchmark(allocBytes)
@@ -40,6 +41,7 @@ func TestHeapMeter_Enabled(t *testing.T) {
 
 func TestHeapMeter_DisabledByDefault(t *testing.T) {
 	t.Setenv(HeapMeterEnv, "")
+	setBenchtime(t, "1x")
 
 	result := runHeapMeterBenchmark(1 << 20)
 
@@ -49,6 +51,7 @@ func TestHeapMeter_DisabledByDefault(t *testing.T) {
 
 func TestHeapMeter_ExplicitlyDisabled(t *testing.T) {
 	t.Setenv(HeapMeterEnv, "false")
+	setBenchtime(t, "1x")
 
 	result := runHeapMeterBenchmark(1 << 20)
 

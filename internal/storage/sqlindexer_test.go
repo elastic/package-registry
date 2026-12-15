@@ -24,6 +24,10 @@ import (
 	"github.com/elastic/package-registry/packages"
 )
 
+// defaultBenchmarkSearchIndexPath is the search index the benchmarks use
+// unless EPR_BENCHMARK_INDEX names another one (see benchtest.SearchIndexPath).
+const defaultBenchmarkSearchIndexPath = "../../storage/testdata/search-index-all-full.json"
+
 func TestSQLInit(t *testing.T) {
 	t.Parallel()
 
@@ -50,14 +54,14 @@ func TestSQLInit(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// BenchmarkSQLInit measures the initial load of the search index from
-// benchmarkSearchIndexPath into an empty database.
+// BenchmarkSQLInit measures the initial load of the benchmark search index
+// (see defaultBenchmarkSearchIndexPath) into an empty database.
 // Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see benchtest.HeapMeter).
 func BenchmarkSQLInit(b *testing.B) {
 	// given
 	rootFolder := b.TempDir()
 
-	indexPath := benchmarkSearchIndexPath(b)
+	indexPath := benchtest.SearchIndexPath(b, defaultBenchmarkSearchIndexPath)
 	fs := PrepareFakeServer(b, indexPath)
 	defer fs.Stop()
 
@@ -86,13 +90,14 @@ func BenchmarkSQLInit(b *testing.B) {
 		b.StartTimer()
 
 		heap.Measure(func() any {
-			err = indexer.Init(b.Context())
-			require.NoError(b, err)
+			require.NoError(b, indexer.Init(b.Context()))
 			return indexer
 		})
 
 		b.StopTimer()
-		loaded = sqlIndexerPackageCount(b, indexer)
+		if i == 0 {
+			loaded = sqlIndexerPackageCount(b, indexer)
+		}
 		require.NoError(b, indexer.Close(b.Context()))
 		// Keep disk usage bounded, these databases are not small.
 		require.NoError(b, os.RemoveAll(folder))
@@ -104,12 +109,12 @@ func BenchmarkSQLInit(b *testing.B) {
 }
 
 // BenchmarkSQLIndexerUpdateIndex measures a full update of the database from
-// the search index at benchmarkSearchIndexPath, published under a new revision
-// before every iteration.
+// the benchmark search index (see defaultBenchmarkSearchIndexPath), published
+// under a new revision before every iteration.
 // Set EPR_BENCHMARK_HEAP=true to also report heap metrics (see benchtest.HeapMeter).
 func BenchmarkSQLIndexerUpdateIndex(b *testing.B) {
 	// given
-	indexPath := benchmarkSearchIndexPath(b)
+	indexPath := benchtest.SearchIndexPath(b, defaultBenchmarkSearchIndexPath)
 	folder := b.TempDir()
 	dbPath := filepath.Join(folder, "test.db")
 	db, err := database.NewFileSQLDB(database.FileSQLDBOptions{Path: dbPath})
@@ -154,7 +159,9 @@ func BenchmarkSQLIndexerUpdateIndex(b *testing.B) {
 		b.StopTimer()
 		// Guard against an iteration that returns early with "cursor is up-to-date".
 		require.Equal(b, revision, indexer.cursor, "updateIndex should move the cursor to the published revision")
-		loaded = sqlIndexerPackageCount(b, indexer)
+		if i == 0 {
+			loaded = sqlIndexerPackageCount(b, indexer)
+		}
 		b.StartTimer()
 	}
 	heap.Report()
@@ -176,7 +183,7 @@ func BenchmarkSQLIndexerGet(b *testing.B) {
 	options, err := CreateFakeIndexerOptions(db, swapDb)
 	require.NoError(b, err)
 
-	fs := PrepareFakeServer(b, benchmarkSearchIndexPath(b))
+	fs := PrepareFakeServer(b, benchtest.SearchIndexPath(b, defaultBenchmarkSearchIndexPath))
 	defer fs.Stop()
 
 	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
@@ -248,7 +255,7 @@ func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
 	options, err := CreateFakeIndexerOptions(db, swapDb)
 	require.NoError(b, err)
 
-	fs := PrepareFakeServer(b, benchmarkSearchIndexPath(b))
+	fs := PrepareFakeServer(b, benchtest.SearchIndexPath(b, defaultBenchmarkSearchIndexPath))
 	defer fs.Stop()
 
 	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
@@ -293,33 +300,14 @@ func BenchmarkSQLIndexerGetStaticsAndArtifacts(b *testing.B) {
 	benchtest.ReportPackages(b, loaded)
 }
 
-// defaultBenchmarkSearchIndexPath is the search index the benchmarks use
-// unless EPR_BENCHMARK_INDEX names another one.
-const defaultBenchmarkSearchIndexPath = "../../storage/testdata/search-index-all-full.json"
-
-// benchmarkSearchIndexPath returns the search-index-all.json file named by
-// EPR_BENCHMARK_INDEX, such as a copy of the production index (~16k packages),
-// or defaultBenchmarkSearchIndexPath when the variable is unset (see
-// benchtest.SearchIndexPath).
-func benchmarkSearchIndexPath(b *testing.B) string {
-	b.Helper()
-	path, err := benchtest.SearchIndexPath(defaultBenchmarkSearchIndexPath)
-	require.NoError(b, err)
-	return path
-}
-
-// sqlIndexerPackageCount returns the number of packages of the current cursor
-// in the current database of the indexer.
+// sqlIndexerPackageCount returns the number of packages in the index loaded by
+// the indexer. Without a filter, Get returns all of them, and SkipPackageData
+// avoids decoding their data.
 func sqlIndexerPackageCount(b *testing.B, indexer *SQLIndexer) int {
 	b.Helper()
-	count := 0
-	options := &database.SQLOptions{CurrentCursor: indexer.cursor, SkipPackageData: true}
-	err := (*indexer.current).AllFunc(b.Context(), "packages", options, func(context.Context, *database.Package) error {
-		count++
-		return nil
-	})
+	pkgs, err := indexer.Get(b.Context(), &packages.GetOptions{SkipPackageData: true})
 	require.NoError(b, err)
-	return count
+	return len(pkgs)
 }
 
 func TestSQLGet_ListPackages(t *testing.T) {

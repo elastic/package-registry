@@ -10,13 +10,38 @@ import (
 	"os"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-// SetBenchtime sets -test.benchtime for the duration of the test, so that
+// RunBenchmarksOnce runs every benchmark once with SearchIndexEnv set to
+// indexPath, a small index that must differ from defaultPath, and checks that
+// each one succeeds and reports, as its "packages" metric, the number of
+// packages in that index. CI doesn't run benchmarks, so this is what catches a
+// broken one, or one that measures its default index instead of the one named
+// by SearchIndexEnv.
+func RunBenchmarksOnce(t *testing.T, indexPath, defaultPath string, benchmarks map[string]func(*testing.B)) {
+	t.Helper()
+	t.Setenv(SearchIndexEnv, indexPath)
+	setBenchtime(t, "1x")
+	expected := countIndexPackages(t, indexPath)
+	require.NotEqual(t, countIndexPackages(t, defaultPath), expected,
+		"the index used here must differ from the default one")
+
+	for name, benchmark := range benchmarks {
+		t.Run(name, func(t *testing.T) {
+			result := testing.Benchmark(benchmark)
+
+			require.Positive(t, result.N, "the benchmark failed")
+			assert.Equal(t, float64(expected), result.Extra["packages"], "packages loaded by the benchmark")
+		})
+	}
+}
+
+// setBenchtime sets -test.benchtime for the duration of the test, so that
 // testing.Benchmark runs benchmarks for that time or number of iterations
 // (e.g. "1x").
-func SetBenchtime(t *testing.T, value string) {
+func setBenchtime(t *testing.T, value string) {
 	t.Helper()
 	benchtime := flag.Lookup("test.benchtime")
 	require.NotNil(t, benchtime, "-test.benchtime flag not found")
@@ -25,16 +50,16 @@ func SetBenchtime(t *testing.T, value string) {
 	t.Cleanup(func() { _ = benchtime.Value.Set(previous) })
 }
 
-// CountIndexPackages returns the number of packages in the search index at
+// countIndexPackages returns the number of packages in the search index at
 // path, a {"packages":[...]} document.
-func CountIndexPackages(t *testing.T, path string) int {
-	t.Helper()
+func countIndexPackages(tb testing.TB, path string) int {
+	tb.Helper()
 	content, err := os.ReadFile(path)
-	require.NoError(t, err)
+	require.NoError(tb, err)
 	var index struct {
 		Packages []json.RawMessage `json:"packages"`
 	}
-	require.NoError(t, json.Unmarshal(content, &index))
+	require.NoError(tb, json.Unmarshal(content, &index))
 	return len(index.Packages)
 }
 
