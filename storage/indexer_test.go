@@ -70,7 +70,10 @@ func BenchmarkInit(b *testing.B) {
 		})
 
 		b.StopTimer()
-		loaded = len(indexer.packageList)
+		// Every iteration loads the same index, so counting once is enough.
+		if i == 0 {
+			loaded = len(indexer.packageList)
+		}
 		require.NoError(b, indexer.Close(b.Context()))
 		b.StartTimer()
 	}

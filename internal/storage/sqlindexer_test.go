@@ -96,6 +96,8 @@ func BenchmarkSQLInit(b *testing.B) {
 		})
 
 		b.StopTimer()
+		// Every iteration loads the same index, so counting once is enough, and
+		// counting runs a query that reads every package from the database.
 		if i == 0 {
 			loaded = sqlIndexerPackageCount(b, indexer)
 		}
