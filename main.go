@@ -49,7 +49,7 @@ import (
 )
 
 const (
-	version             = "1.42.0"
+	version             = "1.42.1"
 	defaultInstanceName = "localhost"
 )
 
