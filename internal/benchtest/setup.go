@@ -19,7 +19,8 @@ import (
 // each one succeeds and reports, as its "packages" metric, the number of
 // packages in that index. CI doesn't run benchmarks, so this is what catches a
 // broken one, or one that measures its default index instead of the one named
-// by SearchIndexEnv.
+// by SearchIndexEnv. benchmarks maps the name of each benchmark, without its
+// Benchmark prefix, to its function.
 func RunBenchmarksOnce(t *testing.T, indexPath, defaultPath string, benchmarks map[string]func(*testing.B)) {
 	t.Helper()
 	t.Setenv(SearchIndexEnv, indexPath)
@@ -32,7 +33,11 @@ func RunBenchmarksOnce(t *testing.T, indexPath, defaultPath string, benchmarks m
 		t.Run(name, func(t *testing.T) {
 			result := testing.Benchmark(benchmark)
 
-			require.Positive(t, result.N, "the benchmark failed")
+			// testing.Benchmark discards the output of the benchmark, so the
+			// reason it failed is lost: say how to see it.
+			require.Positive(t, result.N,
+				"the benchmark failed; to see why, rerun it in this package's directory with: %s=%s go test -run '^$' -bench '^Benchmark%s$' -benchtime=1x .",
+				SearchIndexEnv, indexPath, name)
 			assert.Equal(t, float64(expected), result.Extra["packages"], "packages loaded by the benchmark")
 		})
 	}
