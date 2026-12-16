@@ -8,8 +8,6 @@ import (
 	"context"
 	"sort"
 
-	"github.com/Masterminds/semver/v3"
-
 	"github.com/elastic/package-registry/packages"
 )
 
@@ -88,11 +86,6 @@ func (p byNameVersion) Less(i, j int) bool {
 		return p[i].Name < p[j].Name
 	}
 
-	// Newer versions first.
-	iSemVer, _ := semver.NewVersion(p[i].Version)
-	jSemVer, _ := semver.NewVersion(p[j].Version)
-	if iSemVer != nil && jSemVer != nil {
-		return jSemVer.LessThan(iSemVer)
-	}
-	return p[j].Version < p[i].Version
+	// Newer versions first: the reverse of the order of packages.Packages.
+	return packages.Packages(p).Less(j, i)
 }

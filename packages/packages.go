@@ -44,6 +44,11 @@ func (p Packages) Less(i, j int) bool {
 	if p[i].Name != p[j].Name {
 		return p[i].Name < p[j].Name
 	}
+	// Loaded packages have their version already parsed: parsing it again
+	// on every comparison is expensive when sorting many versions.
+	if iSemVer, jSemVer := p[i].versionSemVer, p[j].versionSemVer; iSemVer != nil && jSemVer != nil {
+		return iSemVer.LessThan(jSemVer)
+	}
 	iSemVer, iErr := semver.NewVersion(p[i].Version)
 	jSemVer, jErr := semver.NewVersion(p[j].Version)
 	if iErr == nil && jErr == nil {

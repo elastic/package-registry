@@ -6,9 +6,11 @@ package packages
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"testing"
 	"time"
@@ -1449,4 +1451,77 @@ func TestPackagesSort(t *testing.T) {
 		assert.Equal(t, "b_pkg", pkgs[3].Name)
 		assert.Equal(t, "10.0.0", pkgs[3].Version)
 	})
+}
+
+func TestPackagesSortVersionOrder(t *testing.T) {
+	cases := []struct {
+		title string
+		// versions in the expected order.
+		versions []string
+		// notStrictSemver is set when the versions aren't strict semver: a
+		// package can't be loaded with them, so only the packages without a
+		// parsed version (the fallback of Less) are checked.
+		notStrictSemver bool
+	}{
+		{title: "releases in numeric order", versions: []string{"1.2.0", "1.10.0", "2.0.0"}},
+		{title: "pre-releases before their release", versions: []string{"1.0.0-beta1", "1.0.0-rc1", "1.0.0"}},
+		{title: "numeric pre-release parts in numeric order", versions: []string{"1.0.0-beta.2", "1.0.0-beta.10", "1.0.0"}},
+		{title: "loose semver in numeric order", versions: []string{"1.2", "1.10"}, notStrictSemver: true},
+		{title: "not semver in string order", versions: []string{"a-version", "b-version"}, notStrictSemver: true},
+	}
+	for _, c := range cases {
+		t.Run(c.title, func(t *testing.T) {
+			// sortVersions sorts packages built with newPackage from the
+			// versions in reverse order, and returns their versions.
+			sortVersions := func(newPackage func(version string) *Package) []string {
+				var pkgs Packages
+				for _, v := range slices.Backward(c.versions) {
+					pkgs = append(pkgs, newPackage(v))
+				}
+				sort.Sort(pkgs)
+				return packageVersions(pkgs)
+			}
+
+			if !c.notStrictSemver {
+				loaded := func(v string) *Package { return loadedPackage(t, "apache", v) }
+				assert.Equal(t, c.versions, sortVersions(loaded), "loaded packages")
+			}
+			notParsed := func(v string) *Package { return &Package{BasePackage: BasePackage{Name: "apache", Version: v}} }
+			assert.Equal(t, c.versions, sortVersions(notParsed), "packages without a parsed version")
+		})
+	}
+
+	t.Run("only one package with a parsed version", func(t *testing.T) {
+		pkgs := Packages{
+			loadedPackage(t, "apache", "1.10.0"),
+			{BasePackage: BasePackage{Name: "apache", Version: "1.2.0"}},
+		}
+		sort.Sort(pkgs)
+		assert.Equal(t, []string{"1.2.0", "1.10.0"}, packageVersions(pkgs))
+	})
+}
+
+func TestPackagesLessReusesParsedVersions(t *testing.T) {
+	pkgs := Packages{loadedPackage(t, "apache", "1.10.0"), loadedPackage(t, "apache", "1.2.0")}
+	allocs := testing.AllocsPerRun(10, func() { _ = pkgs.Less(0, 1) })
+	assert.Zero(t, allocs, "comparing loaded packages should use their parsed versions instead of parsing them again")
+}
+
+// loadedPackage returns a package decoded from JSON, as the storage indexers
+// load them, so its runtime fields, such as the parsed version, are set.
+func loadedPackage(t testing.TB, name, version string) *Package {
+	t.Helper()
+	var p Package
+	err := json.Unmarshal(fmt.Appendf(nil, `{"name": %q, "version": %q}`, name, version), &p)
+	require.NoError(t, err)
+	require.NotNil(t, p.versionSemVer)
+	return &p
+}
+
+func packageVersions(pkgs Packages) []string {
+	versions := make([]string, len(pkgs))
+	for i, p := range pkgs {
+		versions[i] = p.Version
+	}
+	return versions
 }
