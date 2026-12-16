@@ -10,11 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Bugfixes
 
-* Reduce the time and allocations of requests that filter by `spec.min` or `spec.max` by comparing the package spec version directly instead of building a semver constraint for every package. [#2373](https://github.com/elastic/package-registry/pull/2373)
-
 ### Added
 
 * Reduce the time and allocations of `/search?all=true` by reusing the parsed package versions when sorting the results. [#2371](https://github.com/elastic/package-registry/pull/2371)
+* Reduce the time and allocations of requests that filter by `spec.min` or `spec.max` by comparing the package spec version directly instead of building a semver constraint for every package. [#2373](https://github.com/elastic/package-registry/pull/2373)
 
 ### Deprecated
 
