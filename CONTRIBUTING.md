@@ -4,6 +4,19 @@ This guide walks you through setting up the repository, making a change and gett
 The rules a change must follow (API compatibility, changelog format, test packages, CI scripts
 and so on) are in [AGENTS.md](AGENTS.md). This guide links to them and does not repeat them.
 
+## Discuss before you code
+
+Please discuss your idea on a GitHub issue before you start writing code. If there is no issue for
+your idea, open one. Somebody may already be working on it, or there may be complexities you
+should know about before starting. There are often several ways to fix a problem, and it is
+important to agree on the right approach before spending time on a pull request that cannot be
+merged.
+
+We label issues where community contributions are particularly welcome with `help wanted`, and
+issues suitable for new contributors with `good first issue`. Pull requests from contributors
+outside Elastic need such an issue or a maintainer's agreement
+([Contribution Process](AGENTS.md#contribution-process)).
+
 ## Setup
 
 - **Go**: the version is pinned in [`.go-version`](.go-version), not in `go.mod`. With
@@ -63,8 +76,7 @@ mage check            # format, license headers, go mod tidy, staticcheck
 make bats-tester      # only when .buildkite/scripts/ changed
 ```
 
-`mage check` fails if it has to change files, so run it after committing or expect it to flag
-your uncommitted work.
+Run `mage check` after committing ([Go Style](AGENTS.md#go-style)).
 
 For changes to indexing or response encoding, compare the benchmarks before and after the change
 as described in [docs/benchmarks.md](docs/benchmarks.md)
@@ -77,7 +89,11 @@ as described in [docs/benchmarks.md](docs/benchmarks.md)
   ([API Compatibility](AGENTS.md#api-compatibility)).
 - Reviews come from @elastic/ecosystem (see `.github/CODEOWNERS`).
 
-## Using an AI agent
+## AI-assisted contributions
+
+AI-assisted contributions are welcome and held to the same bar as any other. Read
+[AI.md](AI.md) before opening a pull request that was written with the help of an AI tool, and
+fill in the **Generative AI disclosure** section of the PR template.
 
 The repository ships [Agent Skills](AGENTS.md#agent-skills) for Claude Code, GitHub Copilot and
 Cursor. Run `review-pr` on your branch before asking for review.

@@ -20,6 +20,8 @@ description: Draft a package-registry pull request body that follows .github/PUL
      `Closes` / `Fixes` / `Relates`.
    - For a new manifest field, include the package-spec PR or version
      ([AGENTS.md](../../../AGENTS.md#contribution-process)).
+   - If the author is outside Elastic, apply the agreed-issue rule in
+     [Contribution Process](../../../AGENTS.md#contribution-process).
    - If nothing is found, **ask once** whether to link related issues, PRs or repositories, and
      merge the answer into **Related issues** using the template's bullet style
      (`Closes #…`, `Relates #…`).
@@ -39,9 +41,10 @@ description: Draft a package-registry pull request body that follows .github/PUL
    paste when squash-merging. Use the PR title as its first line, wrap the body at ~72
    characters, and describe the change as a whole, not the list of branch commits.
 
-7. **AI disclosure** ([Pull Requests](../../../AGENTS.md#pull-requests)): if the PR was drafted or
-   generated with AI assistance, add a short line at the end naming the assistant (and model, if
-   known). Do not invent a tool or model name.
+7. **Generative AI disclosure** ([Pull Requests](../../../AGENTS.md#pull-requests),
+   [AI.md](../../../AI.md#disclose-your-use-of-ai)): tick one of the template's two items. If the
+   PR was drafted or generated with AI assistance, tick the second and complete it with the
+   assistant (and model, if known) and how it was used. Do not invent a tool or model name.
 
 8. **Output:** a single Markdown body (no title line) usable with `gh pr create --body-file`,
    plus the suggested PR title. Open the PR with `gh` only if the user asks; otherwise hand over
@@ -68,6 +71,11 @@ Downstream impact: none for packages without `group.yml`; the field is omitted.
 - [ ] ~~I have updated the docs (README, `docs/`, `cmd/distribution/README.md`, `config.reference.yml`).~~
 - [x] I have considered the downstream impact on Kibana/Fleet, elastic-package and integrations.
 - [ ] ~~I have run the [benchmarks](https://github.com/elastic/package-registry/blob/main/docs/benchmarks.md) and included the results where the change affects indexing or response performance.~~
+
+## Generative AI disclosure
+
+- [ ] No generative AI tool was used to create this contribution.
+- [x] A generative AI tool was used. Tool(s), model(s), and how they were used: Claude Code (Claude Opus 5.5) drafted the change and the tests, which I reviewed and ran locally.
 
 ## Related issues
 

@@ -4,6 +4,13 @@ Review items grouped by changed-file category. The rules and rationale live in
 [AGENTS.md](../../../../AGENTS.md); each section links to the one to apply. Do not restate rules
 here — update AGENTS.md instead.
 
+## Pull request description (always, when reviewing a PR)
+
+Rules: [Contribution Process](../../../../AGENTS.md#contribution-process), [Pull Requests](../../../../AGENTS.md#pull-requests).
+
+- [ ] A PR from outside Elastic references an agreed issue.
+- [ ] The Generative AI disclosure section has one item ticked, and names the tool and model when AI was used.
+
 ## Changelog (always)
 
 Rules: [Changelog](../../../../AGENTS.md#changelog).
