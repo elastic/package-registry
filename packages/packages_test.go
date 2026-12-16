@@ -85,6 +85,30 @@ func BenchmarkLegacyApply(b *testing.B) {
 	}
 }
 
+// BenchmarkFilterApplyKibanaVersion measures Filter.Apply with kibana.version on
+// packages that, like in production, share a few distinct Kibana constraints
+// that most package versions don't satisfy (see syntheticKibanaPackages).
+func BenchmarkFilterApplyKibanaVersion(b *testing.B) {
+	pkgs := syntheticKibanaPackages(500, 5)
+	kibanaVersion := semver.MustParse("9.2.0")
+
+	for _, tc := range []struct {
+		name   string
+		filter Filter
+	}{
+		{"latest", Filter{KibanaVersion: kibanaVersion}},
+		{"all-versions", Filter{AllVersions: true, KibanaVersion: kibanaVersion}},
+		{"legacy", Filter{Experimental: true, KibanaVersion: kibanaVersion}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_, _ = tc.filter.Apply(b.Context(), pkgs)
+			}
+		})
+	}
+}
+
 // syntheticPackages builds a slice of names*versions Package pointers with
 // distinct names and ascending semver versions, simulating a realistic index.
 func syntheticPackages(names, versions int) Packages {
@@ -95,6 +119,35 @@ func syntheticPackages(names, versions int) Packages {
 				Name:    fmt.Sprintf("pkg-%04d", i),
 				Version: fmt.Sprintf("1.%d.0", v),
 				Type:    "integration",
+			}.Build())
+		}
+	}
+	return pkgs
+}
+
+// syntheticKibanaPackages is like syntheticPackages, with a Kibana constraint
+// in every package, parsed for each package as the indexers do. As in the
+// production index, many packages share a few distinct constraints (~50 here),
+// and only the latest version of each package supports Kibana 9.x: every
+// older version fails a check with a 9.x version.
+func syntheticKibanaPackages(names, versions int) Packages {
+	pkgs := make(Packages, 0, names*versions)
+	for i := range names {
+		for v := range versions {
+			var kibana string
+			switch {
+			case v == versions-1:
+				kibana = fmt.Sprintf("^8.%d.0 || ^9.0.0", i%19)
+			case v%2 == 0:
+				kibana = fmt.Sprintf("^7.%d.0", (i+v)%17)
+			default:
+				kibana = fmt.Sprintf("^7.17.0 || ^8.%d.0", (i+v)%17)
+			}
+			pkgs = append(pkgs, filterTestPackage{
+				Name:          fmt.Sprintf("pkg-%04d", i),
+				Version:       fmt.Sprintf("1.%d.0", v),
+				Type:          "integration",
+				KibanaVersion: kibana,
 			}.Build())
 		}
 	}
