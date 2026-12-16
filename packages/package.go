@@ -638,6 +638,17 @@ func (p *Package) HasKibanaVersion(version *semver.Version) bool {
 	return p.Conditions.Kibana.constraint.Check(version)
 }
 
+// kibanaConstraint returns the string the Kibana constraint of the package
+// was parsed from (see setRuntimeFields), and false if the package has no
+// Kibana constraint. Packages with the same string have the same constraint,
+// so HasKibanaVersion gives them the same result for a version.
+func (p *Package) kibanaConstraint() (string, bool) {
+	if p.Conditions == nil || p.Conditions.Kibana == nil || p.Conditions.Kibana.constraint == nil {
+		return "", false
+	}
+	return p.Conditions.Kibana.Version, true
+}
+
 func (p *Package) HasAgentVersion(version *semver.Version) bool {
 	// If the version is not specified, it is for all versions
 	if p.Conditions == nil || p.Conditions.Agent == nil || p.Conditions.Agent.constraint == nil || version == nil {

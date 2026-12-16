@@ -635,26 +635,19 @@ type kibanaVersionChecks struct {
 	results map[string]bool
 }
 
-func newKibanaVersionChecks(version *semver.Version) *kibanaVersionChecks {
-	return &kibanaVersionChecks{
-		version: version,
-		results: make(map[string]bool),
-	}
-}
-
 // check returns p.HasKibanaVersion(version), reusing the result of a previous
 // package with the same Kibana constraint.
 func (c *kibanaVersionChecks) check(p *Package) bool {
-	if p.Conditions == nil || p.Conditions.Kibana == nil || p.Conditions.Kibana.constraint == nil {
-		// No constraint to check, nothing to remember.
+	constraint, found := p.kibanaConstraint()
+	if !found || c.version == nil {
+		// Nothing to check, nothing to remember.
 		return p.HasKibanaVersion(c.version)
 	}
-
-	// The constraint is always parsed from this string (see setRuntimeFields),
-	// so packages with the same string get the same result.
-	constraint := p.Conditions.Kibana.Version
 	if result, found := c.results[constraint]; found {
 		return result
+	}
+	if c.results == nil {
+		c.results = make(map[string]bool)
 	}
 	result := p.HasKibanaVersion(c.version)
 	c.results[constraint] = result
@@ -680,10 +673,7 @@ func (f *Filter) Apply(ctx context.Context, packages Packages) (Packages, error)
 	if !f.AllVersions {
 		latestIdx = make(map[string]int, len(packages))
 	}
-	var kibanaChecks *kibanaVersionChecks
-	if f.KibanaVersion != nil {
-		kibanaChecks = newKibanaVersionChecks(f.KibanaVersion)
-	}
+	kibanaChecks := kibanaVersionChecks{version: f.KibanaVersion}
 	for _, p := range packages {
 		// Skip experimental packages if flag is not specified.
 		if p.Release == ReleaseExperimental && !f.Prerelease {
@@ -695,7 +685,10 @@ func (f *Filter) Apply(ctx context.Context, packages Packages) (Packages, error)
 			continue
 		}
 
-		if kibanaChecks != nil && !kibanaChecks.check(p) {
+		// Check f.KibanaVersion here too, not only in check: check can't be
+		// inlined, and calling it for every package slows down the requests
+		// without kibana.version.
+		if f.KibanaVersion != nil && !kibanaChecks.check(p) {
 			continue
 		}
 
@@ -769,17 +762,17 @@ func (f *Filter) legacyApply(ctx context.Context, packages Packages) Packages {
 	if !f.AllVersions {
 		latestIdx = make(map[string]int, len(packages))
 	}
-	var kibanaChecks *kibanaVersionChecks
-	if f.KibanaVersion != nil {
-		kibanaChecks = newKibanaVersionChecks(f.KibanaVersion)
-	}
+	kibanaChecks := kibanaVersionChecks{version: f.KibanaVersion}
 	for _, p := range packages {
 		// Skip experimental packages if flag is not specified.
 		if p.Release == ReleaseExperimental && !f.Experimental {
 			continue
 		}
 
-		if kibanaChecks != nil && !kibanaChecks.check(p) {
+		// Check f.KibanaVersion here too, not only in check: check can't be
+		// inlined, and calling it for every package slows down the requests
+		// without kibana.version.
+		if f.KibanaVersion != nil && !kibanaChecks.check(p) {
 			continue
 		}
 
