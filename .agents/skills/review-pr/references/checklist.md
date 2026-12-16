@@ -8,7 +8,7 @@ here — update AGENTS.md instead.
 
 Rules: [Contribution Process](../../../../AGENTS.md#contribution-process), [Pull Requests](../../../../AGENTS.md#pull-requests).
 
-- [ ] A PR from outside Elastic references an agreed issue.
+- [ ] A PR from outside Elastic references an agreed issue or proposal document.
 - [ ] The Generative AI disclosure section has one item ticked, and names the tool and model when AI was used.
 
 ## Changelog (always)

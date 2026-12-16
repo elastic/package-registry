@@ -6,16 +6,17 @@ and so on) are in [AGENTS.md](AGENTS.md). This guide links to them and does not 
 
 ## Discuss before you code
 
-Please discuss your idea on a GitHub issue before you start writing code. If there is no issue for
-your idea, open one. Somebody may already be working on it, or there may be complexities you
-should know about before starting. There are often several ways to fix a problem, and it is
-important to agree on the right approach before spending time on a pull request that cannot be
-merged.
+Please propose your idea before you start writing code, on a GitHub issue or in a document that
+describes the solution, shared with the Ecosystem team. If there is none for your idea, open an
+issue and wait for a maintainer to agree on the approach. Somebody may already be working on it,
+or there may be complexities you should know about before starting. There are often several ways
+to fix a problem, and it is important to agree on the right approach before spending time on a
+pull request that cannot be merged.
 
 We label issues where community contributions are particularly welcome with `help wanted`, and
 issues suitable for new contributors with `good first issue`. Pull requests from contributors
-outside Elastic need such an issue or a maintainer's agreement
-([Contribution Process](AGENTS.md#contribution-process)).
+outside Elastic need such an issue, or an issue or proposal document where a maintainer agreed
+to the approach ([Contribution Process](AGENTS.md#contribution-process)).
 
 ## Setup
 

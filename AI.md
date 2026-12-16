@@ -4,9 +4,9 @@ We're glad you're here, and yes, that includes AI-assisted contributions. Used w
 
 ## Start with intent, not code
 
-Before you open your editor, tell us what you're planning. File an issue, comment on one that already exists, or start a discussion. A quick conversation up front lets a maintainer point you toward the right approach, flag work that's already underway, and save you from pouring hours into something that won't land. A large pull request that arrives with no prior context is hard to review and often has to start over, which is frustrating for everyone.
+Before you open your editor, tell us what you're planning. File an issue, comment on one that already exists, or share a document that proposes the solution. A quick conversation up front lets a maintainer point you toward the right approach, flag work that's already underway, and save you from pouring hours into something that won't land. A large pull request that arrives with no prior context is hard to review and often has to start over, which is frustrating for everyone.
 
-Pull requests from contributors outside Elastic must reference an issue where a maintainer has agreed to the approach, or an issue labeled `help wanted` or `good first issue`. A newly opened issue is not an invitation to submit a fix: many issues are filed by Elastic engineers who already plan to do the work themselves. Pull requests without prior agreement may be closed without review.
+Pull requests from contributors outside Elastic must reference an issue or proposal document where a maintainer has agreed to the approach, or an issue labeled `help wanted` or `good first issue`. A newly opened issue or document is not an invitation to submit a fix: many issues are filed by Elastic engineers who already plan to do the work themselves. Pull requests without prior agreement may be closed without review.
 
 ## Own what you submit
 

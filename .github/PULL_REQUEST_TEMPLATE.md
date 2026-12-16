@@ -35,7 +35,7 @@ See AI.md. You are the author of this change and must be able to explain every l
 ## Related issues
 
 <!-- Mandatory for contributors outside Elastic
-Link an issue labeled `help wanted` or `good first issue`, or one where a maintainer agreed to the approach.
+Link an issue labeled `help wanted` or `good first issue`, or an issue or proposal document where a maintainer agreed to the approach.
 Pull requests without one may be closed without review. See CONTRIBUTING.md.
 
 Link related issues below. Insert the issue link or reference after the word "Closes" if merging this should automatically close it.

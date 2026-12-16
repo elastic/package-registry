@@ -102,12 +102,13 @@ docker run --rm -it -p 8080:8080 docker.elastic.co/package-registry/package-regi
 
 ### Contribution Process
 
-Contributors outside Elastic agree on the approach on an issue before writing code. Their pull
-requests reference an issue labeled `help wanted` or `good first issue`, or one where a
+Contributors outside Elastic agree on the approach before writing code, on a proposal shared
+with the Ecosystem team: an issue, or a document that describes the solution. Their pull requests
+reference an issue labeled `help wanted` or `good first issue`, or the issue or document where a
 maintainer has agreed to the approach. Other issues are usually already planned by the Elastic
-team: a newly opened issue is not an invitation to submit a fix. Pull requests without that
-agreement may be closed without review. Agents do not open such a pull request; if no agreed
-issue exists, stop and tell the user to discuss the change on an issue first.
+team: a newly opened issue or document is not an invitation to submit a fix. Pull requests
+without that agreement may be closed without review. Agents do not open such a pull request; if
+no agreed proposal exists, stop and tell the user to propose the change on an issue first.
 
 Packages follow the [package-spec](https://github.com/elastic/package-spec) specification.
 Changes to package structure are proposed to package-spec first; the registry follows.

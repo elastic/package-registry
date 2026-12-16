@@ -24,7 +24,7 @@ git diff <baseRefName>...FETCH_HEAD
 ```
 
 Use `origin/<baseRefName>` if the local base branch is behind. Keep the PR body: the checklist
-asks whether it states downstream impact, references an agreed issue and fills in the Generative
+asks whether it states downstream impact, references an agreed issue or proposal document and fills in the Generative
 AI disclosure.
 
 **If a branch name was given** (e.g., `my-feature`):

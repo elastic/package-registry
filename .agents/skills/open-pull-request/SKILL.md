@@ -20,7 +20,7 @@ description: Draft a package-registry pull request body that follows .github/PUL
      `Closes` / `Fixes` / `Relates`.
    - For a new manifest field, include the package-spec PR or version
      ([AGENTS.md](../../../AGENTS.md#contribution-process)).
-   - If the author is outside Elastic, apply the agreed-issue rule in
+   - If the author is outside Elastic, apply the agreed-proposal rule in
      [Contribution Process](../../../AGENTS.md#contribution-process).
    - If nothing is found, **ask once** whether to link related issues, PRs or repositories, and
      merge the answer into **Related issues** using the template's bullet style
