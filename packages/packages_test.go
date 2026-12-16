@@ -99,6 +99,7 @@ func BenchmarkFilterApplyKibanaVersion(b *testing.B) {
 		{"latest", Filter{KibanaVersion: kibanaVersion}},
 		{"all-versions", Filter{AllVersions: true, KibanaVersion: kibanaVersion}},
 		{"legacy", Filter{Experimental: true, KibanaVersion: kibanaVersion}},
+		{"legacy-all-versions", Filter{Experimental: true, AllVersions: true, KibanaVersion: kibanaVersion}},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
@@ -138,6 +139,7 @@ func TestFilterApplyKibanaVersionAllocations(t *testing.T) {
 		{"latest versions", Filter{KibanaVersion: kibanaVersion}},
 		{"all versions", Filter{AllVersions: true, KibanaVersion: kibanaVersion}},
 		{"legacy", Filter{Experimental: true, KibanaVersion: kibanaVersion}},
+		{"legacy all versions", Filter{Experimental: true, AllVersions: true, KibanaVersion: kibanaVersion}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			allocs := func(pkgs Packages) float64 {
