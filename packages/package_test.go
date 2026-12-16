@@ -641,3 +641,55 @@ func TestHasAgentVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestHasCompatibleSpec(t *testing.T) {
+	tests := []struct {
+		name          string
+		formatVersion string
+		specMin       string
+		specMax       string
+		expected      bool
+	}{
+		{name: "no bounds", formatVersion: "3.5.2", expected: true},
+		{name: "min equal to spec", formatVersion: "3.5.2", specMin: "3.5", expected: true},
+		{name: "min above spec", formatVersion: "3.5.2", specMin: "3.6", expected: false},
+		{name: "min below spec", formatVersion: "3.5.2", specMin: "2.10", expected: true},
+		{name: "max equal to spec, patch ignored", formatVersion: "3.5.2", specMax: "3.5", expected: true},
+		{name: "max below spec", formatVersion: "3.5.2", specMax: "3.4", expected: false},
+		{name: "max above spec", formatVersion: "3.5.2", specMax: "3.10", expected: true},
+		{name: "spec within bounds", formatVersion: "3.5.2", specMin: "3.0", specMax: "3.5", expected: true},
+		{name: "spec outside bounds", formatVersion: "2.9.0", specMin: "3.0", specMax: "3.5", expected: false},
+		{name: "prerelease min below spec", formatVersion: "3.5.0", specMin: "3.5-beta", expected: true},
+		{name: "prerelease max below spec", formatVersion: "3.5.0", specMax: "3.5-beta", expected: false},
+		{name: "prerelease spec matches min", formatVersion: "3.6.0-next", specMin: "3.6", expected: true},
+		{name: "prerelease spec above max", formatVersion: "3.6.0-next", specMax: "3.5", expected: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &Package{
+				FormatVersion: tt.formatVersion,
+				BasePackage:   BasePackage{Version: "1.0.0"},
+			}
+			require.NoError(t, p.setRuntimeFields())
+
+			var specMin, specMax *semver.Version
+			if tt.specMin != "" {
+				specMin = semver.MustParse(tt.specMin)
+			}
+			if tt.specMax != "" {
+				specMax = semver.MustParse(tt.specMax)
+			}
+
+			compatible, err := p.HasCompatibleSpec(specMin, specMax, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, compatible)
+		})
+	}
+
+	t.Run("spec version not set", func(t *testing.T) {
+		p := &Package{}
+		_, err := p.HasCompatibleSpec(semver.MustParse("3.0"), nil, nil)
+		assert.Error(t, err)
+	})
+}

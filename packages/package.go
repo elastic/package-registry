@@ -666,25 +666,24 @@ func (p *Package) HasCompatibleSpec(specMin, specMax, kibanaVersion *semver.Vers
 		return true, nil
 	}
 
-	constraints := []string{}
-	if specMin != nil {
-		constraints = append(constraints, fmt.Sprintf(">=%s", specMin.String()))
-	}
-	if specMax != nil {
-		constraints = append(constraints, fmt.Sprintf("<=%s", specMax.String()))
-	}
-
-	fullConstraint := strings.Join(constraints, ",")
-	constraint, err := semver.NewConstraint(fullConstraint)
-	if err != nil {
-		return false, fmt.Errorf("cannot create constraint %s: %w", fullConstraint, err)
-	}
-
 	if p.specMajorMinorSemVer == nil {
 		return false, errors.New("package spec version is not set")
 	}
 
-	return constraint.Check(p.specMajorMinorSemVer), nil
+	// Compare the versions directly instead of building a semver constraint:
+	// parsing a constraint on every call is expensive, and this runs for every
+	// package on every request with spec.min or spec.max. The result is the
+	// same: specMajorMinorSemVer is always <major>.<minor>.0, without
+	// prerelease, so the constraint rules for prereleases never apply. The
+	// SQL storage indexer compares them the same way (semver_compare_ge and
+	// semver_compare_le).
+	if specMin != nil && p.specMajorMinorSemVer.LessThan(specMin) {
+		return false, nil
+	}
+	if specMax != nil && p.specMajorMinorSemVer.GreaterThan(specMax) {
+		return false, nil
+	}
+	return true, nil
 }
 
 func (p *Package) IsNewerOrEqual(pp *Package) bool {
