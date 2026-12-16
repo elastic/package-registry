@@ -22,13 +22,18 @@ This project uses [Mage](https://magefile.org) as its build tool. Run `mage` wit
 ```bash
 # Build
 mage build                # Build package-registry binary
+mage buildFIPS            # Build against the Go FIPS 140-3 crypto module (see docs/fips.md)
 go run .                  # Run directly without building
 
 # Test
 mage test                 # Run all tests (both modules)
 go test ./...             # Root module only
 go test -v ./packages     # Run tests for specific package
+mage testFIPS             # Run tests with GODEBUG=fips140=only
 mage writeTestGoldenFiles # Regenerate golden test files (after adding test packages)
+
+# Benchmarks (see docs/benchmarks.md; CI does not run them)
+go test -run '^$' -bench . -benchmem ./storage ./internal/storage .
 
 # Lint/Check
 mage check                # Run all checks (format, license headers, mod tidy, staticcheck)
@@ -46,6 +51,7 @@ verifies this), not in `go.mod`.
 
 ```bash
 mage dockerBuild main     # Build Docker image with tag "main"
+mage dockerBuildFIPS main # Build the FIPS Docker image (see docs/fips.md)
 docker run --rm -it -p 8080:8080 docker.elastic.co/package-registry/package-registry:main
 ```
 
@@ -223,6 +229,9 @@ tests in `.buildkite/scripts/tests/`. Run them with `make bats-tester` (pretty o
   `config.reference.yml`). New endpoints pick an existing setting or add one there.
 - **Resource use**: production indexes every published version of every package. Consider the
   memory and CPU cost of indexing changes at that scale, not only with the test packages.
+  For changes to indexing or response encoding, run the benchmarks before and after, against
+  the production index if possible, and compare them with benchstat
+  ([docs/benchmarks.md](docs/benchmarks.md)).
 - **APM**: instrumented with the Elastic APM Go Agent (configure via `ELASTIC_APM_*` env vars).
 - **Prometheus endpoint**: `/metrics`, enabled with `-metrics-address`.
 - **Profiling**: HTTP profiler available with the `-httpprof` flag.
@@ -256,7 +265,7 @@ User-visible changes add an entry to `CHANGELOG.md` under the matching subsectio
 Update the docs in the same PR when the change touches what they describe:
 
 - `README.md`: flags, endpoints, Docker image tags, CI and publishing behaviour.
-- `docs/*.md`: storage indexers, FIPS.
+- `docs/*.md`: storage indexers, FIPS, benchmarks.
 - `cmd/distribution/README.md`: the distribution tool.
 - `config.reference.yml`: config keys and their defaults.
 

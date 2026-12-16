@@ -21,6 +21,7 @@ See AGENTS.md for the rules behind each item.
 - [ ] I have added an entry to [`CHANGELOG.md`](https://github.com/elastic/package-registry/blob/main/CHANGELOG.md).
 - [ ] I have updated the docs (README, `docs/`, `cmd/distribution/README.md`, `config.reference.yml`).
 - [ ] I have considered the downstream impact on Kibana/Fleet, elastic-package and integrations.
+- [ ] I have run the [benchmarks](https://github.com/elastic/package-registry/blob/main/docs/benchmarks.md) and included the results where the change affects indexing or response performance.
 
 ## Related issues
 
@@ -37,5 +38,5 @@ Link related issues below. Insert the issue link or reference after the word "Cl
 ## Proposed commit message
 
 <!-- Recommended
-Commit message to use when squash-merging this PR, instead of the list of branch commits: a title, a blank line, then a few lines on what changed and why.
+Commit message to use when squash-merging this PR, instead of the list of branch commits: a title, a blank line, then a few lines on what changed and why, wrapped at ~72 characters.
 -->

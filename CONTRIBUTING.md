@@ -66,6 +66,10 @@ make bats-tester      # only when .buildkite/scripts/ changed
 `mage check` fails if it has to change files, so run it after committing or expect it to flag
 your uncommitted work.
 
+For changes to indexing or response encoding, compare the benchmarks before and after the change
+as described in [docs/benchmarks.md](docs/benchmarks.md)
+([Operational Concerns](AGENTS.md#operational-concerns)).
+
 ## Opening a pull request
 
 - Fill in [the PR template](.github/PULL_REQUEST_TEMPLATE.md) ([Pull Requests](AGENTS.md#pull-requests)).

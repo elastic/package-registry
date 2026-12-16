@@ -33,6 +33,7 @@ Rules: [API Compatibility](../../../../AGENTS.md#api-compatibility), [Indexer Pa
 - [ ] The PR states downstream impact when the API Compatibility rule requires it.
 - [ ] A new field or filter is handled in every indexer and in proxy mode, or the PR explains why not.
 - [ ] Logging, metrics and cache headers follow the operational rules; indexing cost at production scale is considered.
+- [ ] Changes to indexing or response encoding include before/after benchmark results ([docs/benchmarks.md](../../../../docs/benchmarks.md)).
 - [ ] File, archive and signature handling is safe against traversal, zip-slip and unbounded reads.
 - [ ] Tests use `require` only for blocking checks.
 - [ ] New files have the license header; imports are grouped.
