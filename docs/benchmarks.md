@@ -15,12 +15,13 @@ them against a copy of the production index (see
 | | `BenchmarkIndexerUpdateIndex_Incremental` | Incremental update with a delta of one added package |
 | | `BenchmarkIndexerUpdateIndex_IncrementalAllUpdated` | Incremental update with a delta updating every package of the index |
 | | `BenchmarkIndexerGet` | Package listings with common filters |
+| | `BenchmarkIndexerGetFilters/<case>` | One package listing per case, with the filters Kibana sends (`kibana.version`, `agent.version`, `spec.min` and `spec.max`), alone and combined, so the cost of each filter can be compared |
 | `./internal/storage` | `BenchmarkSQLInit` | Initial load of the index by the SQL storage indexer, into an empty database |
 | | `BenchmarkSQLIndexerUpdateIndex` | Update of the database with a new index (the SQL storage indexer has no incremental updates) |
 | | `BenchmarkSQLIndexerGet` | Package listings with common filters |
 | | `BenchmarkSQLIndexerGetStaticsAndArtifacts` | Lookups of a single package, as done to serve static files and artifacts |
 | `.` | `BenchmarkResponseOutput/<case>` | What the `/search`, `/categories` and package index handlers do after the indexer returns the packages: mostly encoding the response as JSON. One case per representative request |
-| `./packages` | `BenchmarkInit`, `BenchmarkFilterApply`, `BenchmarkFilterApplyAllVersions`, `BenchmarkLegacyApply`, `BenchmarkNewPackage`, `BenchmarkNewZipPackage` | File system indexer, package filters and package parsing, with the packages in `testdata`. They don't use `EPR_BENCHMARK_INDEX` |
+| `./packages` | `BenchmarkInit`, `BenchmarkFilterApply`, `BenchmarkFilterApplyAllVersions`, `BenchmarkFilterApplyKibanaVersion`, `BenchmarkLegacyApply`, `BenchmarkNewPackage`, `BenchmarkNewZipPackage` | File system indexer, package filters and package parsing, with the packages in `testdata`. They don't use `EPR_BENCHMARK_INDEX` |
 
 Run them with `go test`, skipping the tests with `-run '^$'`:
 
@@ -117,9 +118,15 @@ git worktree remove /tmp/epr-base
 CI doesn't run benchmarks, only tests. To catch a broken benchmark, the tests
 `TestBenchmarksRun` (`./storage`), `TestSQLBenchmarksRun` (`./internal/storage`) and
 `TestResponseOutputCases` (`.`) run every benchmark, or every case of
-`BenchmarkResponseOutput`, once on a small index. When adding a benchmark:
+`BenchmarkResponseOutput`, once on a small index. `TestIndexerGetFiltersCases` (`./storage`)
+does the same for the cases of `BenchmarkIndexerGetFilters`, on its default index (the small
+one doesn't match packages for most cases). When adding a benchmark:
 
 - Add it to the test of its package, which runs them with `benchtest.RunBenchmarksOnce`.
+  `RunBenchmarksOnce` can't check a benchmark with sub-benchmarks (`b.Run`):
+  `testing.Benchmark` doesn't return their metrics, so the `packages` check fails. For those,
+  write a test that runs every case once instead, like `TestResponseOutputCases` or
+  `TestIndexerGetFiltersCases`.
 - Load the index from `EPR_BENCHMARK_INDEX` when it makes sense (see
   `benchtest.SearchIndexPath`), and report the `packages` metric (`benchtest.ReportPackages`).
 - Import `internal/benchtest` only from `_test.go` files: it must not end up in the registry
