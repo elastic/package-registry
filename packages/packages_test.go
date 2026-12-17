@@ -145,7 +145,7 @@ func TestFilterApplyKibanaVersionAllocations(t *testing.T) {
 			allocs := func(pkgs Packages) float64 {
 				result, err := c.filter.Apply(t.Context(), pkgs)
 				require.NoError(t, err)
-				require.Empty(t, result, "no package must satisfy the constraint")
+				assert.Empty(t, result, "no package must satisfy the constraint")
 
 				return testing.AllocsPerRun(10, func() {
 					_, _ = c.filter.Apply(t.Context(), pkgs)
