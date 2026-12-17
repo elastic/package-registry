@@ -131,8 +131,9 @@ go tool pprof -top -focus=getSearchOutput -sample_index=alloc_objects mem.out   
 
 - The profiles also cover the setup, which loads the index. `-focus` keeps only the samples
   under the code being measured, and a higher `-benchtime` gives it more samples.
-- `inuse_space` shows the memory still in use at the end, mostly the index loaded by the setup.
-  For the memory an operation keeps, use `retained-heap-MB` ([Heap metrics](#heap-metrics)).
+- `inuse_space` shows what is still in use when the profile is written, at the end of the run
+  and after the cleanup of the benchmarks, so it doesn't tell what the code under test keeps.
+  For that, use `retained-heap-MB` ([Heap metrics](#heap-metrics)).
 
 ## Adding benchmarks
 

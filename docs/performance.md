@@ -186,8 +186,10 @@ func (c *kibanaVersionChecks) check(p *Package) bool {
 }
 ```
 
-Requests with `kibana.version` became 89–94% faster, with 98% fewer allocations. What makes it
-safe:
+Filtering by `kibana.version` became 89–95% faster, with about 98% fewer allocations, in
+`Indexer.Get` (`BenchmarkIndexerGetFilters`) and in `Filter.Apply`
+(`BenchmarkFilterApplyKibanaVersion`). Sorting and encoding the response come on top. What makes
+it safe:
 
 - **The key decides the result.** The same constraint string and the same Kibana version always
   give the same answer. `kibanaConstraint` documents that this relies on the parsed constraint

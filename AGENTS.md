@@ -239,13 +239,14 @@ tests in `.buildkite/scripts/tests/`. Run them with `make bats-tester` (pretty o
 - **Resource use**: production keeps every published package version in memory (over 16k, and
   growing), twice during a full reload ([docs/performance.md](docs/performance.md)).
   - Data added per package version is multiplied by the number of versions.
-  - Request filters, sorts and `applyDelta` (which blocks requests) don't parse or allocate per
-    package version: parse once when loading (`setRuntimeFields`), or remember the result per
-    request by distinct value.
+  - In request filters, sorts and `applyDelta` (which blocks requests), avoid parsing or
+    allocating per package version when it can be done once: parse when loading
+    (`setRuntimeFields`), or remember the result per request by distinct value.
   - Lock allocation fixes in with a `testing.AllocsPerRun` test: CI doesn't run benchmarks.
   - For changes to indexing, filtering, sorting or response encoding, run the benchmarks before
     and after against the production index, compare them with benchstat
-    ([docs/benchmarks.md](docs/benchmarks.md)), and check that responses stay byte-identical.
+    ([docs/benchmarks.md](docs/benchmarks.md)). Responses change only where the change intends
+    to: a change made only for performance keeps them byte-identical.
 - **APM**: instrumented with the Elastic APM Go Agent (configure via `ELASTIC_APM_*` env vars).
 - **Prometheus endpoint**: `/metrics`, enabled with `-metrics-address`.
 - **Profiling**: HTTP profiler available with the `-httpprof` flag.
