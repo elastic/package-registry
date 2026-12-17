@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"cloud.google.com/go/storage"
+	"github.com/fsouza/fake-gcs-server/fakestorage"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -71,6 +72,29 @@ func TestClientNoAuthStreamsObjects(t *testing.T) {
 		assert.Equal(t, indexSize, read, "the whole object should be read")
 		assert.Less(t, allocated, maxAllocated, "reading a %d bytes object should not buffer it", indexSize)
 	})
+}
+
+func TestClientNoAuthRejectsNonLoopbackServers(t *testing.T) {
+	cases := []struct {
+		name        string
+		externalURL string
+	}{
+		{name: "real GCS", externalURL: "https://storage.googleapis.com"},
+		{name: "host name", externalURL: "http://localhost:4443"},
+		{name: "non-loopback IP address", externalURL: "http://192.0.2.1:4443"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			server, err := fakestorage.NewServerWithOptions(fakestorage.Options{
+				NoListener:  true,
+				ExternalURL: c.externalURL,
+			})
+			require.NoError(t, err)
+			t.Cleanup(server.Stop)
+
+			assert.Panics(t, func() { ClientNoAuth(server) })
+		})
+	}
 }
 
 // discardObject reads the whole object and returns the number of bytes read

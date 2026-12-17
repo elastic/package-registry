@@ -110,12 +110,18 @@ func NewFakeServer(tb testing.TB, objects []fakestorage.Object) *fakestorage.Ser
 // in-process and buffers the whole response first, which allocates several
 // times the size of the object and keeps it in memory while it is read.
 //
-// The client only connects to the server's address, so a misconfigured client
-// can never reach the real GCS.
+// The client only connects to the server's address, and only if that is a
+// loopback IP address, so a misconfigured client or server can never reach the
+// real GCS.
 func ClientNoAuth(server *fakestorage.Server) *storage.Client {
 	serverURL, err := url.Parse(server.URL())
 	if err != nil {
 		panic(err)
+	}
+	// server.URL() is the server's external URL when it has one: check the
+	// address too, not only that the client dials the same address.
+	if ip := net.ParseIP(serverURL.Hostname()); ip == nil || !ip.IsLoopback() {
+		panic(fmt.Sprintf("fake GCS client only supports servers on a loopback IP address, got %q", server.URL()))
 	}
 	serverAddress := serverURL.Host
 
