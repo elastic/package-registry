@@ -431,22 +431,28 @@ indexers available in EPR as well as how to test EPR locally using these storage
 
 ## Release
 
-New versions of the package registry need to be released from time to time. The following steps should be followed to create a new release:
+New versions of the package registry need to be released from time to time. The following steps should be followed to create a new release (the [`release` agent skill](.agents/skills/release/SKILL.md) walks through the same steps):
 
-1. Create a new branch with the changes to be done for the release
-2. Update the changelog by putting in a line for the release, remove all not needed section and put in a new Unreleased section. Don't forget to update the links to the diffs.
-3. Update the registry version in the `main.go` file to be the same version as the release is planned and update the generated files with `go test . -generate`.
-4. Open a pull request and get it merged
-5. Tag the new release by creating a new release in GitHub, put in the changelog in the release
-6. Update the main.go to increase the version number to the version of the potential next release version.
+1. Create a new branch for the release.
+2. In `CHANGELOG.md`, rename the Unreleased section to the release version, update its diff link to compare against the new tag and remove the empty subsections.
+3. Check the Go runtime is on the latest patch release; if not, bump it in both `.go-version` and `ARG GO_VERSION` in the `Dockerfile`, and add a changelog entry.
+4. If `main.go` does not already hold the release version, update it and regenerate the golden files with `mage writeTestGoldenFiles`.
+5. Open a pull request and get it merged.
+6. Create the release in GitHub with the changelog section as its notes; this creates the tag.
+7. Open a post-release pull request that adds a new Unreleased section to the changelog, sets `main.go` to the next patch version and regenerates the golden files.
 
 CI automatically creates a new Docker image which will be available under `docker.elastic.co/package-registry/package-registry:vA.B.C` a few minutes after creating the tag.
 
-After the new registry Docker image is available, update the following projects that consume it:
-- Integrations: Update the version of the Package Registry Docker image as shown in this [sample PR](https://github.com/elastic/integrations/pull/581).
-- Elastic Package: Update the version of the Package Registry used in the docker-compose as shown in this [sample PR](https://github.com/elastic/elastic-package/pull/1254)
+After the tag, bots open the downstream pull requests; review and merge them in this order:
+1. The staging deployment, then the production deployment. Check the Terraform plan only changes the image tag, and verify each environment once it is online.
+2. Once staging is verified, the package storage pull requests that update the registry image and Go dependency.
+3. At any point: the elastic-package pull request that updates the registry image in `internal/stack/versions.go`, and the integrations pull request that updates the Go dependency.
+
+If the release adds fields to `/search` or `/package/{name}/{version}` responses, already published packages only expose them after the package storage indexing pipeline recreates the indices.
 
 ## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the pull request flow, and [AGENTS.md](AGENTS.md) for the contribution rules.
 
 ### Running Tests
 
