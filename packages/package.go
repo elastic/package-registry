@@ -642,6 +642,8 @@ func (p *Package) HasKibanaVersion(version *semver.Version) bool {
 // was parsed from (see setRuntimeFields), and false if the package has no
 // Kibana constraint. Packages with the same string have the same constraint,
 // so HasKibanaVersion gives them the same result for a version.
+// This relies on constraint always being parsed from Version: anything that
+// sets one of them without the other breaks the cache of the package filters.
 func (p *Package) kibanaConstraint() (string, bool) {
 	if p.Conditions == nil || p.Conditions.Kibana == nil || p.Conditions.Kibana.constraint == nil {
 		return "", false
