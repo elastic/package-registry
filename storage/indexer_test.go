@@ -310,6 +310,87 @@ func BenchmarkIndexerGet(b *testing.B) {
 	benchtest.ReportPackages(b, loaded)
 }
 
+// indexerGetFiltersCases are the requests measured by
+// BenchmarkIndexerGetFilters: the filters Kibana sends (kibana.version,
+// agent.version, spec.min and spec.max), alone and combined.
+var indexerGetFiltersCases = []struct {
+	name   string
+	filter packages.Filter
+}{
+	{"kibana", packages.Filter{KibanaVersion: semver.MustParse("9.2.0")}},
+	{"kibana-prerelease", packages.Filter{Prerelease: true, KibanaVersion: semver.MustParse("9.2.0")}},
+	{"kibana-all-prerelease", packages.Filter{AllVersions: true, Prerelease: true, KibanaVersion: semver.MustParse("9.2.0")}},
+	{"agent", packages.Filter{Prerelease: true, AgentVersion: semver.MustParse("9.2.0")}},
+	{"spec", packages.Filter{SpecMin: semver.MustParse("2.3"), SpecMax: semver.MustParse("3.5")}},
+	{"kibana-spec", packages.Filter{Prerelease: true, KibanaVersion: semver.MustParse("9.2.0"), SpecMin: semver.MustParse("2.3"), SpecMax: semver.MustParse("3.5")}},
+}
+
+// BenchmarkIndexerGetFilters measures one package listing per operation, for
+// each of indexerGetFiltersCases, on the benchmark search index (see
+// defaultBenchmarkSearchIndexPath). Unlike BenchmarkIndexerGet, each case is
+// a single request, so the cost of each filter can be compared. The index is
+// loaded once for all the cases.
+func BenchmarkIndexerGetFilters(b *testing.B) {
+	indexer, loaded := newGetFiltersIndexer(b)
+
+	for _, c := range indexerGetFiltersCases {
+		b.Run(c.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				filter := c.filter
+				_, err := indexer.Get(b.Context(), &packages.GetOptions{Filter: &filter})
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+			benchtest.ReportPackages(b, loaded)
+		})
+	}
+}
+
+// TestIndexerGetFiltersCases runs every case of BenchmarkIndexerGetFilters
+// once on the default benchmark index. CI doesn't run benchmarks, and
+// TestBenchmarksRun can't check benchmarks with sub-benchmarks (testing.Benchmark
+// doesn't return their metrics), so this is what catches a broken case. Every
+// case must match packages, otherwise it would measure an empty listing.
+func TestIndexerGetFiltersCases(t *testing.T) {
+	// What TestBenchmarksRun checks for the other benchmarks: the benchmark
+	// loads the index named by EPR_BENCHMARK_INDEX, not its default one.
+	t.Run("loads the index named by "+benchtest.SearchIndexEnv, func(t *testing.T) {
+		t.Setenv(benchtest.SearchIndexEnv, "testdata/search-index-all-small.json")
+		_, loaded := newGetFiltersIndexer(t)
+		assert.Equal(t, 2, loaded, "packages in testdata/search-index-all-small.json")
+	})
+
+	t.Setenv(benchtest.SearchIndexEnv, "")
+	indexer, _ := newGetFiltersIndexer(t)
+
+	for _, c := range indexerGetFiltersCases {
+		t.Run(c.name, func(t *testing.T) {
+			filter := c.filter
+			result, err := indexer.Get(t.Context(), &packages.GetOptions{Filter: &filter})
+			require.NoError(t, err)
+			assert.NotEmpty(t, result, "the case must match packages")
+		})
+	}
+}
+
+// newGetFiltersIndexer loads the benchmark search index (see
+// defaultBenchmarkSearchIndexPath) with the storage indexer, and returns the
+// indexer and the number of packages loaded.
+func newGetFiltersIndexer(tb testing.TB) (*Indexer, int) {
+	tb.Helper()
+	fs := internalStorage.PrepareFakeServer(tb, benchtest.SearchIndexPath(tb, defaultBenchmarkSearchIndexPath))
+	tb.Cleanup(fs.Stop)
+
+	logger := util.NewTestLoggerLevel(zapcore.FatalLevel)
+	indexer := NewIndexer(logger, internalStorage.ClientNoAuth(fs), FakeIndexerOptions)
+	tb.Cleanup(func() { _ = indexer.Close(context.Background()) })
+	require.NoError(tb, indexer.Init(tb.Context()))
+
+	return indexer, len(indexer.packageList)
+}
+
 func TestGet_ListPackages(t *testing.T) {
 	t.Parallel()
 

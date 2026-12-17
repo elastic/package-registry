@@ -85,6 +85,161 @@ func BenchmarkLegacyApply(b *testing.B) {
 	}
 }
 
+// BenchmarkFilterApplyKibanaVersion measures Filter.Apply with kibana.version on
+// packages that, like in production, share a few distinct Kibana constraints
+// that most package versions don't satisfy (see syntheticKibanaPackages).
+func BenchmarkFilterApplyKibanaVersion(b *testing.B) {
+	pkgs := syntheticKibanaPackages(500, 5)
+	kibanaVersion := semver.MustParse("9.2.0")
+
+	for _, tc := range []struct {
+		name   string
+		filter Filter
+	}{
+		{"latest", Filter{KibanaVersion: kibanaVersion}},
+		{"all-versions", Filter{AllVersions: true, KibanaVersion: kibanaVersion}},
+		{"legacy", Filter{Experimental: true, KibanaVersion: kibanaVersion}},
+		{"legacy-all-versions", Filter{Experimental: true, AllVersions: true, KibanaVersion: kibanaVersion}},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				_, _ = tc.filter.Apply(b.Context(), pkgs)
+			}
+		})
+	}
+}
+
+// TestFilterApplyKibanaVersionAllocations checks that a request with
+// kibana.version checks each distinct Kibana constraint once:
+// Constraints.Check allocates on every failed check, and in the production
+// index thousands of packages share a few hundred constraints. So the
+// allocations of a request must not grow with the number of packages that
+// share a constraint.
+func TestFilterApplyKibanaVersionAllocations(t *testing.T) {
+	kibanaVersion := semver.MustParse("9.2.0")
+	// Packages with the same constraint, which kibanaVersion doesn't satisfy.
+	sharingConstraint := func(n int) Packages {
+		pkgs := make(Packages, 0, n)
+		for i := range n {
+			pkgs = append(pkgs, filterTestPackage{
+				Name:          fmt.Sprintf("pkg-%04d", i),
+				Version:       "1.0.0",
+				Type:          "integration",
+				KibanaVersion: "^8.0.0",
+			}.Build())
+		}
+		return pkgs
+	}
+
+	for _, c := range []struct {
+		name   string
+		filter Filter
+	}{
+		{"latest versions", Filter{KibanaVersion: kibanaVersion}},
+		{"all versions", Filter{AllVersions: true, KibanaVersion: kibanaVersion}},
+		{"legacy", Filter{Experimental: true, KibanaVersion: kibanaVersion}},
+		{"legacy all versions", Filter{Experimental: true, AllVersions: true, KibanaVersion: kibanaVersion}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			allocs := func(pkgs Packages) float64 {
+				result, err := c.filter.Apply(t.Context(), pkgs)
+				require.NoError(t, err)
+				assert.Empty(t, result, "no package must satisfy the constraint")
+
+				return testing.AllocsPerRun(10, func() {
+					_, _ = c.filter.Apply(t.Context(), pkgs)
+				})
+			}
+			few := allocs(sharingConstraint(1000))
+			many := allocs(sharingConstraint(2000))
+
+			// Some allocations depend on the number of packages (the list
+			// and the map built by Apply), but not one per package.
+			assert.InDelta(t, few, many, 10,
+				"allocations must not grow with the packages sharing a constraint: %v with 1000 packages, %v with 2000", few, many)
+		})
+	}
+}
+
+// TestFilterApplyKibanaVersionSameResult checks that filtering by kibana.version
+// gives the same result as checking every package on its own with
+// HasKibanaVersion, whatever the packages that share a constraint: results of
+// constraint checks must never be reused for a different constraint or version.
+func TestFilterApplyKibanaVersionSameResult(t *testing.T) {
+	pkgs := Packages{
+		// Constraints shared by several packages and versions.
+		filterTestPackage{Name: "a", Version: "1.0.0", KibanaVersion: "^7.17.0 || ^8.0.0"}.Build(),
+		filterTestPackage{Name: "a", Version: "1.1.0", KibanaVersion: "^8.19.0 || ^9.0.0"}.Build(),
+		filterTestPackage{Name: "a", Version: "2.0.0", KibanaVersion: "^9.0.0-0"}.Build(),
+		filterTestPackage{Name: "b", Version: "1.0.0", KibanaVersion: "^8.0.0"}.Build(),
+		filterTestPackage{Name: "b", Version: "1.1.0", KibanaVersion: "^8.19.0 || ^9.0.0"}.Build(),
+		filterTestPackage{Name: "c", Version: "1.0.0", KibanaVersion: "^7.17.0 || ^8.0.0"}.Build(),
+		filterTestPackage{Name: "c", Version: "1.1.0", KibanaVersion: "^8.0.0"}.Build(),
+		// Tilde, partial and wildcard constraints.
+		filterTestPackage{Name: "d", Version: "1.0.0", KibanaVersion: "~9.2.0"}.Build(),
+		filterTestPackage{Name: "d", Version: "1.1.0", KibanaVersion: ">=8.10"}.Build(),
+		filterTestPackage{Name: "e", Version: "1.0.0", KibanaVersion: "9.x"}.Build(),
+		filterTestPackage{Name: "e", Version: "1.1.0", KibanaVersion: "^9.0.0-0"}.Build(),
+		// Without Kibana condition: they work with any version.
+		filterTestPackage{Name: "f", Version: "1.0.0"}.Build(),
+		filterTestPackage{Name: "f", Version: "1.1.0", KibanaVersion: "^8.0.0"}.Build(),
+		filterTestPackage{Name: "g", Version: "1.0.0", Capabilities: []string{"security"}}.Build(),
+	}
+
+	for _, version := range []string{"7.17.0", "8.10.0", "9.2.0", "9.2.0-SNAPSHOT", "10.0.0"} {
+		kibanaVersion := semver.MustParse(version)
+
+		// Reference: the packages that work with this version, each checked
+		// on its own.
+		var compatible Packages
+		for _, p := range pkgs {
+			if p.HasKibanaVersion(kibanaVersion) {
+				compatible = append(compatible, p)
+			}
+		}
+
+		for _, c := range []struct {
+			name   string
+			filter Filter
+		}{
+			{"latest versions", Filter{}},
+			{"all versions", Filter{AllVersions: true}},
+			{"legacy", Filter{Experimental: true}},
+			{"legacy all versions", Filter{Experimental: true, AllVersions: true}},
+		} {
+			t.Run(version+"/"+c.name, func(t *testing.T) {
+				// The same filter without kibana.version, on the compatible
+				// packages only.
+				expected, err := c.filter.Apply(t.Context(), compatible)
+				require.NoError(t, err)
+
+				filter := c.filter
+				filter.KibanaVersion = kibanaVersion
+				result, err := filter.Apply(t.Context(), pkgs)
+				require.NoError(t, err)
+
+				assert.Equal(t, packageNameVersions(expected), packageNameVersions(result))
+			})
+		}
+	}
+
+	// The cases must exercise the rule for versions with prerelease: a
+	// constraint excludes them unless it has a prerelease too.
+	assert.True(t, pkgs[2].HasKibanaVersion(semver.MustParse("9.2.0-SNAPSHOT")), "^9.0.0-0 must accept 9.2.0-SNAPSHOT")
+	assert.False(t, pkgs[1].HasKibanaVersion(semver.MustParse("9.2.0-SNAPSHOT")), "^8.19.0 || ^9.0.0 must not accept 9.2.0-SNAPSHOT")
+}
+
+// packageNameVersions returns name-version of each package, to compare lists
+// of packages in assertions.
+func packageNameVersions(pkgs Packages) []string {
+	result := make([]string, 0, len(pkgs))
+	for _, p := range pkgs {
+		result = append(result, p.Name+"-"+p.Version)
+	}
+	return result
+}
+
 // syntheticPackages builds a slice of names*versions Package pointers with
 // distinct names and ascending semver versions, simulating a realistic index.
 func syntheticPackages(names, versions int) Packages {
@@ -95,6 +250,35 @@ func syntheticPackages(names, versions int) Packages {
 				Name:    fmt.Sprintf("pkg-%04d", i),
 				Version: fmt.Sprintf("1.%d.0", v),
 				Type:    "integration",
+			}.Build())
+		}
+	}
+	return pkgs
+}
+
+// syntheticKibanaPackages is like syntheticPackages, with a Kibana constraint
+// in every package, parsed for each package as the indexers do. As in the
+// production index, many packages share a few distinct constraints (~50 here),
+// and only the latest version of each package supports Kibana 9.x: every
+// older version fails a check with a 9.x version.
+func syntheticKibanaPackages(names, versions int) Packages {
+	pkgs := make(Packages, 0, names*versions)
+	for i := range names {
+		for v := range versions {
+			var kibana string
+			switch {
+			case v == versions-1:
+				kibana = fmt.Sprintf("^8.%d.0 || ^9.0.0", i%19)
+			case v%2 == 0:
+				kibana = fmt.Sprintf("^7.%d.0", (i+v)%17)
+			default:
+				kibana = fmt.Sprintf("^7.17.0 || ^8.%d.0", (i+v)%17)
+			}
+			pkgs = append(pkgs, filterTestPackage{
+				Name:          fmt.Sprintf("pkg-%04d", i),
+				Version:       fmt.Sprintf("1.%d.0", v),
+				Type:          "integration",
+				KibanaVersion: kibana,
 			}.Build())
 		}
 	}
