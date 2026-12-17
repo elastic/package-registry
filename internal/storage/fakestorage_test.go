@@ -7,6 +7,7 @@ package storage
 import (
 	"io"
 	"os"
+	"runtime"
 	"testing"
 
 	"cloud.google.com/go/storage"
@@ -33,6 +34,62 @@ func TestPrepareFakeServer(t *testing.T) {
 	assert.Equal(t, []byte(`{"current":"1"}`), aCursor)
 	anIndex := readObject(t, client.Bucket(FakePackageStorageBucketInternal).Object(joinObjectPaths(v2MetadataStoragePath, "1", searchIndexAllFile)))
 	assert.Equal(t, testIndexFile, anIndex)
+}
+
+// TestClientNoAuthStreamsObjects checks that clients returned for the fake
+// server stream object downloads instead of buffering them whole. Benchmarks
+// load indexes of hundreds of MiB through these clients: buffering would add
+// allocations and live heap that production, which streams from GCS, never has.
+func TestClientNoAuthStreamsObjects(t *testing.T) {
+	const indexFile = "../../storage/testdata/search-index-all-full.json"
+	indexInfo, err := os.Stat(indexFile)
+	require.NoError(t, err, "index file should be present in testdata")
+	indexSize := uint64(indexInfo.Size())
+
+	// Reading the object in 32 KiB chunks needs a few buffers; buffering the
+	// whole response needs at least the size of the object.
+	maxAllocated := indexSize / 4
+
+	t.Run("prepared server", func(t *testing.T) {
+		fs := PrepareFakeServer(t, indexFile)
+		t.Cleanup(fs.Stop)
+		client := ClientNoAuth(fs)
+
+		object := client.Bucket(FakePackageStorageBucketInternal).Object(joinObjectPaths(v2MetadataStoragePath, "1", searchIndexAllFile))
+		read, allocated := discardObject(t, object)
+		assert.Equal(t, indexSize, read, "the whole object should be read")
+		assert.Less(t, allocated, maxAllocated, "reading a %d bytes object should not buffer it", indexSize)
+	})
+
+	t.Run("updated server", func(t *testing.T) {
+		fs := PrepareFakeServer(t, indexFile)
+		fs, client := UpdateFakeServer(t, fs, "2", indexFile)
+		t.Cleanup(fs.Stop)
+
+		object := client.Bucket(FakePackageStorageBucketInternal).Object(joinObjectPaths(v2MetadataStoragePath, "2", searchIndexAllFile))
+		read, allocated := discardObject(t, object)
+		assert.Equal(t, indexSize, read, "the whole object should be read")
+		assert.Less(t, allocated, maxAllocated, "reading a %d bytes object should not buffer it", indexSize)
+	})
+}
+
+// discardObject reads the whole object and returns the number of bytes read
+// and the bytes allocated by the process while reading it.
+func discardObject(t *testing.T, handle *storage.ObjectHandle) (read, allocated uint64) {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	reader, err := handle.NewReader(t.Context())
+	require.NoErrorf(t, err, "can't initialize reader for object %s", handle.ObjectName())
+	n, err := io.Copy(io.Discard, reader)
+	assert.NoErrorf(t, err, "reading object %s failed", handle.ObjectName())
+	assert.NoError(t, reader.Close())
+
+	runtime.ReadMemStats(&after)
+	allocated = after.TotalAlloc - before.TotalAlloc
+	t.Logf("Read %d bytes of object %s, allocated %d bytes.", n, handle.ObjectName(), allocated)
+	return uint64(n), allocated
 }
 
 func readObject(t *testing.T, handle *storage.ObjectHandle) []byte {
