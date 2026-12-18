@@ -36,6 +36,11 @@ index ([Running against the production index](benchmarks.md#running-against-the-
   latest version of each package unless the request has `all=true`. `/search` then sorts the
   result (`getSearchOutput` in `search.go`). Only `/`, `/index.json`, `/health` and
   `/favicon.ico` don't read the index.
+- **Requests run concurrently over the same packages.** Each request runs in its own goroutine.
+  `Indexer.Get` filters under a read lock and returns a new slice that points to the indexer's
+  `*Package` values. The request sorts that slice and encodes the packages after the lock is
+  released, so an index update can swap the list in while earlier requests are still encoding
+  packages from it. Memory allocated per request is multiplied by the requests in flight.
 - **Responses are built whole in memory.** `util.MarshalJSONPretty` encodes the response into a
   buffer before it is written. A `/search?all=true` response is about 38 MB, and building it
   allocates about 260 MiB (`BenchmarkResponseOutput/search/all`). This is a known cost, not
@@ -59,6 +64,14 @@ case: versions already parsed when loading, spec versions without a pre-release,
 constraints shared by many versions, a helper too large to inline. Check that the same holds in
 your case, and measure before and after: a pattern that doesn't pay off only makes the code
 harder to read.
+
+Whatever a pattern caches or precomputes must be safe with concurrent requests. Every request
+that reads a `*Package` shares it, even after the read lock is released, so a package is never
+changed once the indexer has published it. Compute values while decoding, before the new list is
+swapped in (like `setRuntimeFields`), and change a published package only on a copy, as
+`PropagateLatestDeprecatedInfoToPackageList` and `filterCategories` do. Keep per-request state
+local to the request (like `kibanaVersionChecks`), and don't share it between requests without a
+lock. CI doesn't run the race detector, so run `go test -race` on the packages you change.
 
 ### Parse once when loading, reuse in requests
 
