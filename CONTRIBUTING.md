@@ -79,9 +79,10 @@ make bats-tester      # only when .buildkite/scripts/ changed
 
 Run `mage check` after committing ([Go Style](AGENTS.md#go-style)).
 
-For changes to indexing or response encoding, compare the benchmarks before and after the change
-as described in [docs/benchmarks.md](docs/benchmarks.md)
-([Operational Concerns](AGENTS.md#operational-concerns)).
+For changes to indexing, filtering, sorting or response encoding, compare the benchmarks before
+and after the change as described in [docs/benchmarks.md](docs/benchmarks.md)
+([Operational Concerns](AGENTS.md#operational-concerns)); [docs/performance.md](docs/performance.md)
+has the patterns that keep those costs down.
 
 ## Opening a pull request
 

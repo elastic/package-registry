@@ -79,6 +79,7 @@ setup is not counted. Keep in mind that:
 - `peak-heap-MB` includes garbage not collected yet, so it depends on how often the garbage
   collector runs, and this depends on the memory already in use. Compare it between runs of the
   same benchmark, not across benchmarks.
+  For the same reason, a change that reduces the retained heap can lower the peak by less.
 - Only the Go heap is measured. The memory SQLite allocates by itself is not included, which
   with the database files used by the benchmarks is mostly its page cache, a few MB.
 
@@ -112,6 +113,27 @@ git worktree remove /tmp/epr-base
   `EPR_BENCHMARK_HEAP` on both sides. Give `EPR_BENCHMARK_INDEX` as an absolute path: the
   base side runs from the other worktree, and a relative path wouldn't name the same file.
 - Check the `packages` metric is the same on both sides.
+- Compare the benchmarks of the cases the change should not affect too, not only the ones it
+  targets: a change that looks neutral can still slow them down.
+
+## Profiling a benchmark
+
+To find where the time and the allocations go, profile the benchmark that covers the code, with
+the production index, one package at a time (`go test` doesn't write profiles for several
+packages):
+
+```bash
+go test -run '^$' -bench 'BenchmarkResponseOutput/search/all' -benchtime=30x \
+  -cpuprofile cpu.out -memprofile mem.out .
+go tool pprof -top -focus=getSearchOutput cpu.out
+go tool pprof -top -focus=getSearchOutput -sample_index=alloc_objects mem.out   # or alloc_space
+```
+
+- The profiles also cover the setup, which loads the index. `-focus` keeps only the samples
+  under the code being measured, and a higher `-benchtime` gives it more samples.
+- `inuse_space` shows what is still in use when the profile is written, at the end of the run
+  and after the cleanup of the benchmarks, so it doesn't tell what the code under test keeps.
+  For that, use `retained-heap-MB` ([Heap metrics](#heap-metrics)).
 
 ## Adding benchmarks
 
@@ -131,3 +153,13 @@ one doesn't match packages for most cases). When adding a benchmark:
   `benchtest.SearchIndexPath`), and report the `packages` metric (`benchtest.ReportPackages`).
 - Import `internal/benchtest` only from `_test.go` files: it must not end up in the registry
   binary, and a test checks it.
+
+## Pitfalls
+
+- In benchstat output, the rows of the `MB/s` metric (a `B/s` column, with units such as `Mi`)
+  are a speed, not memory: higher is faster.
+- `BenchmarkInit` exists in both `./storage` and `./packages`. When reading results from
+  several packages, look at the `pkg:` line before each block.
+- `-bench` splits its pattern on `/` before matching, one part per level of sub-benchmarks:
+  `-bench 'A/x|B/y'` means `A` at the first level, `x|B` at the second and `y` at the third.
+  Run such patterns separately.

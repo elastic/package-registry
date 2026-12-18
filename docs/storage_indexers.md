@@ -75,9 +75,9 @@ Storage indexers can be tested locally following in two different ways:
        ```shell
        cd /path/to/repo/package-registry/
        cd dev
-       bash launch_epr_service_storage_indexer.sh -p ../config.yml
+       bash launch_epr_service_storage_indexer.sh -c ../config.yml
        ```
-    4. To stop both services, you just need to press `CTRL+Z` on each terminal. The scripts also manage the cleanup process.
+    4. To stop both services, you just need to press `CTRL+C` on each terminal. The scripts also manage the cleanup process.
 2. Running just Package Registry (fake GCS server runs using the golang library within Package Registry service):
     1. Tune the configuration used by Package Registry as you require:
         - By default, it uses the `config.yml` file at the root of the repository.
@@ -88,9 +88,9 @@ Storage indexers can be tested locally following in two different ways:
        ```shell
        cd /path/to/repo/package-registry/
        cd dev
-       bash launch_epr_service_storage_indexer.sh -i ../storage/testdata/search-index-all-full.json -p ../config.yml
+       bash launch_epr_service_storage_indexer.sh -i ../storage/testdata/search-index-all-full.json -c ../config.yml
        ```
-    3. To stop these services, you just need to press `CTRL+Z` on this terminal.
+    3. To stop these services, you just need to press `CTRL+C` on this terminal.
 
 Following these steps, EPR service should be reading files from the storage indexer and there should be log messages like these ones:
 ```json

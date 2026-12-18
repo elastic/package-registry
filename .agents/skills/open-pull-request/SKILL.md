@@ -70,7 +70,7 @@ Downstream impact: none for packages without `group.yml`; the field is omitted.
 - [x] I have added an entry to [`CHANGELOG.md`](https://github.com/elastic/package-registry/blob/main/CHANGELOG.md).
 - [ ] ~~I have updated the docs (README, `docs/`, `cmd/distribution/README.md`, `config.reference.yml`).~~
 - [x] I have considered the downstream impact on Kibana/Fleet, elastic-package and integrations.
-- [ ] ~~I have run the [benchmarks](https://github.com/elastic/package-registry/blob/main/docs/benchmarks.md) and included the results where the change affects indexing or response performance.~~
+- [ ] ~~I have run the [benchmarks](https://github.com/elastic/package-registry/blob/main/docs/benchmarks.md) and included the results where the change affects indexing, filtering, sorting or response encoding.~~
 
 ## Generative AI disclosure
 
