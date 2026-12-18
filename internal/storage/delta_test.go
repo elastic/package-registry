@@ -18,7 +18,7 @@ import (
 
 func newDeltaServer(t *testing.T, deltaJSON string) (*fakestorage.Server, *storage.Client) {
 	t.Helper()
-	server := fakestorage.NewServer([]fakestorage.Object{
+	server := NewFakeServer(t, []fakestorage.Object{
 		{
 			ObjectAttrs: fakestorage.ObjectAttrs{
 				BucketName: FakePackageStorageBucketInternal,
@@ -173,7 +173,7 @@ func nilIfEmpty(d SearchIndexDelta) SearchIndexDelta {
 }
 
 func TestLoadSearchIndexDelta_MissingFile_ReturnsError(t *testing.T) {
-	server := fakestorage.NewServer([]fakestorage.Object{})
+	server := NewFakeServer(t, []fakestorage.Object{})
 	t.Cleanup(server.Stop)
 	client := ClientNoAuth(server)
 

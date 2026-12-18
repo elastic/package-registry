@@ -64,6 +64,16 @@ runs short:
   for `BenchmarkIndexerUpdateIndex_Incremental`.
 - Raise `-timeout`: the default `10m` is not enough to run all of them.
 
+The benchmarks of `./storage`, `./internal/storage` and `.` serve the index from a fake GCS
+server ([fake-gcs-server](https://github.com/fsouza/fake-gcs-server)) running in the same
+process, and download it through the server's HTTP listener on a loopback port
+(`ClientNoAuth` in `internal/storage`). The download is streamed, as from GCS in production,
+but without TLS. Results measured before
+[#2379](https://github.com/elastic/package-registry/pull/2379) used the fake server's
+in-process client, which buffers every response whole before returning it: with the production
+index, that added about 2 GiB to the `B/op` of every full load of the index, and between 1,670
+and 2,050 to its `peak-heap-MB`. Don't compare those memory numbers with later ones.
+
 ## Heap metrics
 
 Set `EPR_BENCHMARK_HEAP=true` to report, in the benchmarks that load or update the whole index:
