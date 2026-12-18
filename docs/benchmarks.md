@@ -69,7 +69,7 @@ server ([fake-gcs-server](https://github.com/fsouza/fake-gcs-server)) running in
 process, and download it through the server's HTTP listener on a loopback port
 (`ClientNoAuth` in `internal/storage`). The download is streamed, as from GCS in production,
 but without TLS. Results measured before
-[#XXXX](https://github.com/elastic/package-registry/pull/XXXX) used the fake server's
+[#2379](https://github.com/elastic/package-registry/pull/2379) used the fake server's
 in-process client, which buffers every response whole before returning it: with the production
 index, that added about 2 GiB to the `B/op` of every full load of the index, and between 1,670
 and 2,050 to its `peak-heap-MB`. Don't compare those memory numbers with later ones.
