@@ -49,6 +49,10 @@ func TestClientNoAuthStreamsObjects(t *testing.T) {
 
 	// Reading the object in 32 KiB chunks needs a few buffers; buffering the
 	// whole response needs at least the size of the object.
+	// TotalAlloc counts the allocations of the whole process, those of the
+	// fake server included, so don't make this test parallel: Go runs it
+	// alone while it isn't. Streaming allocates about 180 KB, far below the
+	// limit; the in-process client allocated more than 60 MB.
 	maxAllocated := indexSize / 4
 
 	t.Run("prepared server", func(t *testing.T) {

@@ -84,6 +84,10 @@ const fakeServerHost = "127.0.0.1"
 // NewFakeServer starts a fake GCS server with the given objects for tests and
 // benchmarks. It listens on a random port of the loopback interface with plain
 // HTTP. Use ClientNoAuth to get a client for it.
+//
+// Every object must have Md5Hash set, for example to fakeObjectMD5Hash:
+// otherwise the server computes the MD5 of its content, which panics with
+// GODEBUG=fips140=only (mage testFIPS).
 func NewFakeServer(tb testing.TB, objects []fakestorage.Object) *fakestorage.Server {
 	server, err := fakestorage.NewServerWithOptions(fakestorage.Options{
 		InitialObjects: objects,
