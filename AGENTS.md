@@ -236,11 +236,19 @@ tests in `.buildkite/scripts/tests/`. Run them with `make bats-tester` (pretty o
   work that matters in production get a metric there.
 - **Cache headers**: set per endpoint from the `cache_time.*` settings (see
   `config.reference.yml`). New endpoints pick an existing setting or add one there.
-- **Resource use**: production indexes every published version of every package. Consider the
-  memory and CPU cost of indexing changes at that scale, not only with the test packages.
-  For changes to indexing or response encoding, run the benchmarks before and after, against
-  the production index if possible, and compare them with benchstat
-  ([docs/benchmarks.md](docs/benchmarks.md)).
+- **Resource use**: production keeps every published package version in memory (over 16k, and
+  growing), twice during a full reload ([docs/performance.md](docs/performance.md)).
+  - Data added per package version is multiplied by the number of versions.
+  - In request filters, sorts and `applyDelta` (which blocks requests), avoid parsing or
+    allocating per package version when it can be done once: parse when loading
+    (`setRuntimeFields`), or remember the result per request by distinct value.
+  - Requests share the `*Package` values they read, also after `Indexer.Get` returns: never
+    change a published package (change a copy), and keep per-request state local to the request.
+  - Lock allocation fixes in with a `testing.AllocsPerRun` test: CI doesn't run benchmarks.
+  - For changes to indexing, filtering, sorting or response encoding, run the benchmarks before
+    and after against the production index, compare them with benchstat
+    ([docs/benchmarks.md](docs/benchmarks.md)). Responses change only where the change intends
+    to: a change made only for performance keeps them byte-identical.
 - **APM**: instrumented with the Elastic APM Go Agent (configure via `ELASTIC_APM_*` env vars).
 - **Prometheus endpoint**: `/metrics`, enabled with `-metrics-address`.
 - **Profiling**: HTTP profiler available with the `-httpprof` flag.
@@ -274,7 +282,8 @@ User-visible changes add an entry to `CHANGELOG.md` under the matching subsectio
 Update the docs in the same PR when the change touches what they describe:
 
 - `README.md`: flags, endpoints, Docker image tags, CI and publishing behaviour.
-- `docs/*.md`: storage indexers, FIPS, benchmarks.
+- `docs/*.md`: storage indexers, FIPS, benchmarks, performance (how production loads, updates
+  and serves the index).
 - `cmd/distribution/README.md`: the distribution tool.
 - `config.reference.yml`: config keys and their defaults.
 

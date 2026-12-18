@@ -39,11 +39,22 @@ Rules: [API Compatibility](../../../../AGENTS.md#api-compatibility), [Indexer Pa
 - [ ] Query parameter semantics are unchanged, or the change is called out as breaking.
 - [ ] The PR states downstream impact when the API Compatibility rule requires it.
 - [ ] A new field or filter is handled in every indexer and in proxy mode, or the PR explains why not.
-- [ ] Logging, metrics and cache headers follow the operational rules; indexing cost at production scale is considered.
-- [ ] Changes to indexing or response encoding include before/after benchmark results ([docs/benchmarks.md](../../../../docs/benchmarks.md)).
+- [ ] Logging, metrics and cache headers follow the operational rules.
 - [ ] File, archive and signature handling is safe against traversal, zip-slip and unbounded reads.
 - [ ] Tests use `require` only for blocking checks.
 - [ ] New files have the license header; imports are grouped.
+
+## Performance
+
+When: a change to loading, updating, filtering, sorting or encoding packages.
+Rules: [Operational Concerns](../../../../AGENTS.md#operational-concerns) (Resource use); patterns in [docs/performance.md](../../../../docs/performance.md).
+
+- [ ] No new work for every version in filters, sorts or `applyDelta` (parsing, allocating, building strings or errors) that could run once when loading, or once per distinct value per request.
+- [ ] New data kept for every version is justified.
+- [ ] The failing case of each new check is measured, not assumed from what it returns.
+- [ ] Published `*Package` values are not modified (only copies), and per-request state stays local to the request.
+- [ ] Before/after benchmark results against the production index, compared with benchstat, unaffected cases included ([docs/benchmarks.md](../../../../docs/benchmarks.md)).
+- [ ] An allocation fix is locked in with a `testing.AllocsPerRun` test, and a change made only for performance keeps responses byte-identical.
 
 ## Test packages and golden files
 
