@@ -128,32 +128,26 @@ constraints (`1.x`, `^`, `~`) follow range rules. Kibana and agent conditions ar
 (`^8.13.0 || ^9.0.0`), and requests may carry pre-release versions (`9.2.0-SNAPSHOT`), so they
 keep using `Constraints.Check`. Write down the reason in a comment where the comparison is made.
 
-### Know what the failing case costs
+### Check each distinct value once per request
 
 `Constraints.Check` returns a bool, but in `github.com/Masterminds/semver/v3` every branch of the
 constraint that doesn't match builds an error with `fmt.Errorf`, and `Check` throws it away.
-Checking versions against `^8.13.0 || ^9.0.0` shows the difference (go1.26, v3.5.0):
-`8.15.0` matches the first branch: about 30 ns and no allocations. `9.2.0` fails the first
-branch: about 0.5 µs and 6 allocations. `7.17.0` fails both: about 1 µs and 12 allocations,
-some 30–40 times the first case. A filter that rejects most versions makes its
-failing path the common one: most versions in the index fail a recent `kibana.version`. In the
-registry, `BenchmarkFilterApplyKibanaVersion` (`./packages`) shows the effect: about 21k
-allocations before #2375 and about 440 after. Before assuming that a call is cheap because of
-what it returns, measure it with the inputs that production sends.
+Against `^8.13.0 || ^9.0.0` (go1.26, v3.5.0), `8.15.0` matches the first branch in about 30 ns
+with no allocations, `9.2.0` fails the first branch (about 0.5 µs, 6 allocations), and `7.17.0`
+fails both (about 1 µs, 12 allocations). A `kibana.version` filter rejects most versions, so the
+failing path is the common one: measure a call with the inputs that production sends, not by
+what it returns.
 
-### Remember results per request, by distinct value
+Many versions share the same constraint, though: in the index measured for
+[#2375](https://github.com/elastic/package-registry/pull/2375), about 16k package versions had
+only about 218 distinct ones. Since #2375, `Filter.Apply` and `Filter.legacyApply` check each
+distinct constraint once per request: `kibanaVersionChecks` (`packages/packages.go`) maps each
+constraint string to the result of `HasKibanaVersion` for the requested version. Filtering by
+`kibana.version` became 89–95% faster, with about 98% fewer allocations, in `Indexer.Get`
+(`BenchmarkIndexerGetFilters`) and in `Filter.Apply` (`BenchmarkFilterApplyKibanaVersion`, from
+about 21k allocations to about 440). Sorting and encoding the response come on top.
 
-Many versions share the same Kibana constraint: in the index measured for #2375, about 16k
-package versions had only about 218 distinct ones. Since
-[#2375](https://github.com/elastic/package-registry/pull/2375), `Filter.Apply` and
-`Filter.legacyApply` check each distinct constraint once per request: `kibanaVersionChecks`
-(`packages/packages.go`) maps each constraint string to the result of `HasKibanaVersion` for
-the requested version.
-
-Filtering by `kibana.version` became 89–95% faster, with about 98% fewer allocations, in
-`Indexer.Get` (`BenchmarkIndexerGetFilters`) and in `Filter.Apply`
-(`BenchmarkFilterApplyKibanaVersion`). Sorting and encoding the response come on top. What makes
-it safe:
+What makes it safe and keeps it fast:
 
 - **The key decides the result.** The same constraint string and the same Kibana version always
   give the same answer. `kibanaConstraint` documents that this relies on the parsed constraint
@@ -164,38 +158,16 @@ it safe:
   the request, so a longer-lived cache would grow with every version that clients send, and
   would need locking.
 - **It is created lazily**, so requests without the filter don't pay for the map.
-
-### Keep the common case cheap at the call site
-
-`check` is too large for the compiler to inline, so calling it costs a function call for every
-version, even when the request has no `kibana.version`. The call site checks first:
-
-```go
-// Check f.KibanaVersion here too, not only in check: check can't be
-// inlined, and calling it for every package slows down the requests
-// without kibana.version.
-if f.KibanaVersion != nil && !kibanaChecks.check(p) {
-	continue
-}
-```
-
-Without that guard, requests without `kibana.version` were measurably slower. To see whether a
-function is inlined, and its cost against the inlining budget:
-
-```bash
-go build -gcflags='-m -m' ./packages 2>&1 | grep 'kibanaVersionChecks).check'
-```
-
-### Lock the allocations in with a test
-
-CI doesn't run benchmarks, so a later change could bring back allocations per package without
-anyone noticing. `TestFilterApplyKibanaVersionAllocations` (`packages/packages_test.go`) measures
-the allocations of filtering N and 2N packages that share a constraint, and fails if they grow
-with the number of packages, using `testing.AllocsPerRun`.
-
-Before the change it failed with about 6,000 against 12,000 allocations. Pair it with a test that
-the results don't change: `TestFilterApplyKibanaVersionSameResult` compares the filter with a
-check of every package, for several versions and for every way of filtering.
+- **The call site checks first.** `check` is too large for the compiler to inline, so
+  `Filter.Apply` checks `f.KibanaVersion != nil` before calling it: without that, requests
+  without `kibana.version` were measurably slower. To see whether a function is inlined, and its
+  cost against the inlining budget:
+  `go build -gcflags='-m -m' ./packages 2>&1 | grep 'kibanaVersionChecks).check'`.
+- **Tests lock it in.** CI doesn't run benchmarks. `TestFilterApplyKibanaVersionAllocations`
+  (`packages/packages_test.go`) uses `testing.AllocsPerRun` to fail if the allocations of
+  filtering grow with the number of packages that share a constraint (before the change: about
+  6,000 against 12,000), and `TestFilterApplyKibanaVersionSameResult` checks that the results
+  match a check of every package.
 
 ## Working on a change that affects performance
 
