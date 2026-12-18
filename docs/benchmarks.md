@@ -160,9 +160,6 @@ one doesn't match packages for most cases). When adding a benchmark:
   are a speed, not memory: higher is faster.
 - `BenchmarkInit` exists in both `./storage` and `./packages`. When reading results from
   several packages, look at the `pkg:` line before each block.
-- `b.ResetTimer()` deletes the metrics reported before it: report custom metrics after the loop.
-- With `-benchmem`, `b.StopTimer()` and `b.StartTimer()` read the memory statistics, which stops
-  the world. Avoid them inside the loop.
 - `-bench` splits its pattern on `/` before matching, one part per level of sub-benchmarks:
   `-bench 'A/x|B/y'` means `A` at the first level, `x|B` at the second and `y` at the third.
   Run such patterns separately.

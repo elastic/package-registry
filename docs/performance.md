@@ -25,19 +25,17 @@ index ([Running against the production index](benchmarks.md#running-against-the-
   garbage collector lets the heap grow to about twice the live heap before collecting. The
   memory limit of the container has to fit that peak, not the index at rest.
 - **Incremental updates walk every version too.** With `-feature-incremental-updates`
-  (technical preview, storage indexer only), the first load is a full one, and then the storage
-  indexer downloads only the changes of each new index. Unchanged packages are kept as they
-  are, so an update doesn't hold a second copy of the index. But `applyDelta`
-  (`storage/indexer.go`) still walks every version to build the new list, and it runs while
-  holding the lock that requests wait for: work done there for each version delays every request
-  during the update. For example, `BenchmarkIndexerUpdateIndex_Incremental` adds a single package
-  to an index of about 16k versions, and that update makes about 17k allocations: roughly one
-  for every version in the index, not one for the package added. When a delta can't be loaded,
-  the indexer loads the full index for that update instead, with the costs of a reload.
-- **Every request walks every version.** `/search` and `/categories` call `Indexer.Get` with a
-  `packages.Filter`. `Filter.Apply` loops over the full list, checks each filter on every
-  version, and keeps the latest version of each package unless the request has `all=true`.
-  `/search` then sorts the result (`getSearchOutput` in `search.go`).
+  (technical preview, storage indexer only), an update applies only the changes of the new
+  index, without a second copy. But `applyDelta` (`storage/indexer.go`) walks every version
+  while holding the lock that requests wait for, so work done there for each version delays
+  every request during the update.
+- **Requests that read packages walk every version.** `/search` and `/categories` call
+  `Indexer.Get` with the filters of the request, and `/package/{name}/{version}/`, its files and
+  the archives and signatures under `/epr/` call it with a filter by name and version.
+  `Filter.Apply` loops over the full list and checks the filters on every version, keeping the
+  latest version of each package unless the request has `all=true`. `/search` then sorts the
+  result (`getSearchOutput` in `search.go`). Only `/`, `/index.json`, `/health` and
+  `/favicon.ico` don't read the index.
 - **Responses are built whole in memory.** `util.MarshalJSONPretty` encodes the response into a
   buffer before it is written. A `/search?all=true` response is about 38 MB, and building it
   allocates about 260 MiB (`BenchmarkResponseOutput/search/all`). This is a known cost, not
@@ -133,27 +131,11 @@ keep using `Constraints.Check`. Write down the reason in a comment where the com
 ### Know what the failing case costs
 
 `Constraints.Check` returns a bool, but in `github.com/Masterminds/semver/v3` every branch of the
-constraint that doesn't match builds an error with `fmt.Errorf`, and `Check` throws it away. A
-throwaway micro-benchmark (not part of the repository) of both outcomes shows the difference:
-
-```go
-func BenchmarkConstraintCheck(b *testing.B) {
-	c, _ := semver.NewConstraint("^8.13.0 || ^9.0.0")
-	for _, v := range []string{"8.15.0", "9.2.0", "7.17.0"} {
-		version := semver.MustParse(v)
-		b.Run(v, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				c.Check(version)
-			}
-		})
-	}
-}
-```
-
+constraint that doesn't match builds an error with `fmt.Errorf`, and `Check` throws it away.
+Checking versions against `^8.13.0 || ^9.0.0` shows the difference (go1.26, v3.5.0):
 `8.15.0` matches the first branch: about 30 ns and no allocations. `9.2.0` fails the first
 branch: about 0.5 µs and 6 allocations. `7.17.0` fails both: about 1 µs and 12 allocations,
-some 30–40 times the first case (go1.26, v3.5.0). A filter that rejects most versions makes its
+some 30–40 times the first case. A filter that rejects most versions makes its
 failing path the common one: most versions in the index fail a recent `kibana.version`. In the
 registry, `BenchmarkFilterApplyKibanaVersion` (`./packages`) shows the effect: about 21k
 allocations before #2375 and about 440 after. Before assuming that a call is cheap because of
@@ -164,27 +146,9 @@ what it returns, measure it with the inputs that production sends.
 Many versions share the same Kibana constraint: in the index measured for #2375, about 16k
 package versions had only about 218 distinct ones. Since
 [#2375](https://github.com/elastic/package-registry/pull/2375), `Filter.Apply` and
-`Filter.legacyApply` check each distinct constraint once per request:
-
-```go
-// Created in Filter.Apply for one request.
-type kibanaVersionChecks struct {
-	version *semver.Version
-	results map[string]bool // by constraint string
-}
-
-func (c *kibanaVersionChecks) check(p *Package) bool {
-	constraint, found := p.kibanaConstraint()
-	// ... (packages without a constraint are checked directly)
-	if result, found := c.results[constraint]; found {
-		return result
-	}
-	// ... (the map is created on the first miss)
-	result := p.HasKibanaVersion(c.version)
-	c.results[constraint] = result
-	return result
-}
-```
+`Filter.legacyApply` check each distinct constraint once per request: `kibanaVersionChecks`
+(`packages/packages.go`) maps each constraint string to the result of `HasKibanaVersion` for
+the requested version.
 
 Filtering by `kibana.version` became 89–95% faster, with about 98% fewer allocations, in
 `Indexer.Get` (`BenchmarkIndexerGetFilters`) and in `Filter.Apply`
@@ -227,18 +191,7 @@ go build -gcflags='-m -m' ./packages 2>&1 | grep 'kibanaVersionChecks).check'
 CI doesn't run benchmarks, so a later change could bring back allocations per package without
 anyone noticing. `TestFilterApplyKibanaVersionAllocations` (`packages/packages_test.go`) measures
 the allocations of filtering N and 2N packages that share a constraint, and fails if they grow
-with the number of packages:
-
-```go
-allocs := func(pkgs Packages) float64 {
-	return testing.AllocsPerRun(10, func() {
-		_, _ = filter.Apply(t.Context(), pkgs)
-	})
-}
-few := allocs(sharingConstraint(1000))
-many := allocs(sharingConstraint(2000))
-assert.InDelta(t, few, many, 10, "allocations must not grow with the packages sharing a constraint")
-```
+with the number of packages, using `testing.AllocsPerRun`.
 
 Before the change it failed with about 6,000 against 12,000 allocations. Pair it with a test that
 the results don't change: `TestFilterApplyKibanaVersionSameResult` compares the filter with a
