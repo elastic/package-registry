@@ -184,19 +184,13 @@ What makes it safe and keeps it fast:
 
 ## Working on a change that affects performance
 
-1. **Measure first.** Profile the benchmark that covers the path, with the production index
-   ([Profiling a benchmark](benchmarks.md#profiling-a-benchmark)). The default fixtures hide
-   costs per version: `search/all` makes about 11k allocations with them and about 600k with the
-   production index (before #2371).
-2. **Keep the behaviour identical.** Add tests that compare the new code with the old behaviour,
-   and check that responses stay byte-identical in every indexer
-   ([Indexer Parity](../AGENTS.md#indexer-parity)); for filters, sorting or encoding, also with
-   a running registry (below).
-3. **Keep the change small and explain it where it happens.** A comment at the hot spot saying
-   why the code is written that way keeps the next change from undoing it.
-4. **Compare before and after**, unaffected cases included
-   ([Comparing two versions](benchmarks.md#comparing-two-versions)): in #2375, a cleanup that
-   looked neutral slowed down the requests without `kibana.version`.
+Follow the [Resource use](../AGENTS.md#operational-concerns) rules, with the production index:
+the default fixtures hide costs per version (`search/all` makes about 11k allocations with them
+and about 600k with the production index, before #2371). [docs/benchmarks.md](benchmarks.md)
+covers profiling and comparing two versions, and the next section covers checking the responses.
+
+Keep the change small and explain it where it happens: a comment at the hot spot saying why the
+code is written that way keeps the next change from undoing it.
 
 ## Checking responses with a running registry
 
@@ -213,16 +207,3 @@ and:
   combined: `all`, `prerelease`, `experimental`, `kibana.version` (with and without a
   pre-release), `agent.version`, `spec.min` and `spec.max`, plus `/categories` and
   `/package/<name>/<version>/`.
-
-## Review checklist
-
-For a change to loading, updating, filtering, sorting or encoding packages:
-
-- [ ] Which paths does it touch: loading the index, applying incremental updates, filtering,
-      sorting, or building responses?
-- [ ] Does it add work for every version: parsing, allocating, building strings or errors?
-      Could it run once when loading, or once per distinct value?
-- [ ] Does it keep new data for every version?
-- [ ] What does the failing case of each check cost?
-- [ ] Does it follow the [Resource use](../AGENTS.md#operational-concerns) and
-      [Indexer Parity](../AGENTS.md#indexer-parity) rules?

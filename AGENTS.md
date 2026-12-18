@@ -242,6 +242,8 @@ tests in `.buildkite/scripts/tests/`. Run them with `make bats-tester` (pretty o
   - In request filters, sorts and `applyDelta` (which blocks requests), avoid parsing or
     allocating per package version when it can be done once: parse when loading
     (`setRuntimeFields`), or remember the result per request by distinct value.
+  - Requests share the `*Package` values they read, also after `Indexer.Get` returns: never
+    change a published package (change a copy), and keep per-request state local to the request.
   - Lock allocation fixes in with a `testing.AllocsPerRun` test: CI doesn't run benchmarks.
   - For changes to indexing, filtering, sorting or response encoding, run the benchmarks before
     and after against the production index, compare them with benchstat
