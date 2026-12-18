@@ -23,7 +23,7 @@ require (
 	go.elastic.co/ecszap v1.0.3
 	go.uber.org/zap v1.28.0
 	golang.org/x/tools v0.54.0
-	google.golang.org/api v0.318.0
+	google.golang.org/api v0.319.0
 	gopkg.in/yaml.v2 v2.4.0
 	honnef.co/go/tools v0.8.2
 	modernc.org/sqlite v1.64.0
@@ -40,7 +40,7 @@ require (
 require (
 	cel.dev/expr v0.27.0 // indirect
 	cloud.google.com/go v0.123.0 // indirect
-	cloud.google.com/go/auth v0.24.6 // indirect
+	cloud.google.com/go/auth v0.24.7 // indirect
 	cloud.google.com/go/auth/oauth2adapt v0.3.1 // indirect
 	cloud.google.com/go/compute/metadata v0.10.0 // indirect
 	cloud.google.com/go/iam v1.15.1 // indirect
