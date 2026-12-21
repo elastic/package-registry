@@ -17,8 +17,8 @@ cloud.google.com/go/longrunning v1.5.0 h1:aGonu6LHQl38DyozLs2jxGieI4Ixk+7GTnmHVc
 cloud.google.com/go/longrunning v1.5.0/go.mod h1:vjM1U85ZQuTv8lJoUBSA44HLWvM6BBFeaSJYGFF1Q00=
 cloud.google.com/go/monitoring v1.33.0 h1:6dFWFmDyItrIrBlZ/7hWKplLB7QPIQPM9L3ixcJPEAI=
 cloud.google.com/go/monitoring v1.33.0/go.mod h1:CHL6G7smwcHyuOmQxbWrz9ePcanoq+mukbo0iQQ+tX0=
-cloud.google.com/go/pubsub/v2 v2.9.0 h1:n0obETiU+DSIjNFBZx72sFaW9di18ZMgPN9SDYq7o2Q=
-cloud.google.com/go/pubsub/v2 v2.9.0/go.mod h1:OaymNdZYwo89Xow5XC3unXn9VknMq/+AbLJO7dwRsdc=
+cloud.google.com/go/pubsub/v2 v2.10.0 h1:NAACbofGbjk3smsgcM9T1eK81K+OWUmWCXLA3Rgix6Q=
+cloud.google.com/go/pubsub/v2 v2.10.0/go.mod h1:Vuk1wnEtC1rp51LkSfiDIiuyVo/Yc7cNx4T2f8GyNaQ=
 cloud.google.com/go/storage v1.72.0 h1:9WTkWw8J47XsoMrmidNcbQa+1xM/f/IGUTeetFgSYzM=
 cloud.google.com/go/storage v1.72.0/go.mod h1:9GjqMhIuQUG74PwfyJETPMqc91w0qyfzoij+Skbscp4=
 cloud.google.com/go/trace v1.17.0 h1:7+RAkTVGq3rmO2G74BdhpP1Bvbk3rFWzGt1MfMfHBt8=
