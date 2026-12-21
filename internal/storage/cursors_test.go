@@ -29,7 +29,7 @@ func newCursorsServer(t *testing.T, revisions ...string) *fakestorage.Server {
 	for _, r := range revisions {
 		objects = append(objects, revisionObject(r))
 	}
-	server := fakestorage.NewServer(objects)
+	server := NewFakeServer(t, objects)
 	t.Cleanup(server.Stop)
 	return server
 }

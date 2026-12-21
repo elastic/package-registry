@@ -9,6 +9,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"testing"
 
@@ -72,14 +75,76 @@ func PrepareFakeServer(tb testing.TB, indexPath string) *fakestorage.Server {
 	serverObjects, numPackages, err := PrepareServerObjects(firstRevision, indexContent)
 	require.NoError(tb, err, "failed to prepare server objects")
 	tb.Logf("Prepared %d packages with total %d server objects.", numPackages, len(serverObjects))
-	return fakestorage.NewServer(serverObjects)
+	return NewFakeServer(tb, serverObjects)
 }
 
-// ClientNoAuth returns a GCS client configured to talk to the server without any authentication.
-// Base on https://github.com/fsouza/fake-gcs-server/blob/0c333c15145e533e5595bc79def33fbbb5792e8a/fakestorage/server.go#L502-L508
+// fakeServerHost is the host the fake servers of NewFakeServer listen on.
+const fakeServerHost = "127.0.0.1"
+
+// NewFakeServer starts a fake GCS server with the given objects for tests and
+// benchmarks. It listens on a random port of the loopback interface with plain
+// HTTP. Use ClientNoAuth to get a client for it.
+//
+// Every object must have Md5Hash set, for example to fakeObjectMD5Hash:
+// otherwise the server computes the MD5 of its content, which panics with
+// GODEBUG=fips140=only (mage testFIPS).
+func NewFakeServer(tb testing.TB, objects []fakestorage.Object) *fakestorage.Server {
+	server, err := fakestorage.NewServerWithOptions(fakestorage.Options{
+		InitialObjects: objects,
+		Scheme:         "http",
+		// fake-gcs-server serves path-style XML API reads, the ones the storage
+		// client does by default (as in production), only for requests to its
+		// public host. A public host without port matches any port.
+		PublicHost: fakeServerHost,
+	})
+	require.NoError(tb, err, "failed to start fake GCS server")
+
+	serverURL, err := url.Parse(server.URL())
+	require.NoError(tb, err, "failed to parse fake GCS server URL")
+	require.Equal(tb, fakeServerHost, serverURL.Hostname(), "fake GCS server must listen on its public host")
+	return server
+}
+
+// ClientNoAuth returns a GCS client without authentication for a server
+// created by NewFakeServer.
+//
+// The client talks to the server through its listener, so object downloads are
+// streamed as they are in production. The client returned by
+// fakestorage.Server.HTTPClient doesn't use the listener: it serves each request
+// in-process and buffers the whole response first, which allocates several
+// times the size of the object and keeps it in memory while it is read.
+//
+// The client only connects to the server's address, and only if that is a
+// loopback IP address, so a misconfigured client or server can never reach the
+// real GCS.
 func ClientNoAuth(server *fakestorage.Server) *storage.Client {
+	serverURL, err := url.Parse(server.URL())
+	if err != nil {
+		panic(err)
+	}
+	// server.URL() is the server's external URL when it has one: check the
+	// address too, not only that the client dials the same address.
+	if ip := net.ParseIP(serverURL.Hostname()); ip == nil || !ip.IsLoopback() {
+		panic(fmt.Sprintf("fake GCS client only supports servers on a loopback IP address, got %q", server.URL()))
+	}
+	serverAddress := serverURL.Host
+
+	var dialer net.Dialer
+	httpClient := &http.Client{
+		Transport: &http.Transport{
+			Proxy: nil,
+			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+				if address != serverAddress {
+					return nil, fmt.Errorf("fake GCS client only connects to %s, not to %s", serverAddress, address)
+				}
+				return dialer.DialContext(ctx, network, address)
+			},
+		},
+	}
+
 	client, err := storage.NewClient(context.Background(),
-		option.WithHTTPClient(server.HTTPClient()),
+		option.WithHTTPClient(httpClient),
+		option.WithEndpoint(server.URL()+"/storage/v1/"),
 		option.WithoutAuthentication(),
 	)
 	if err != nil {
@@ -137,7 +202,7 @@ func UpdateFakeServer(tb testing.TB, server *fakestorage.Server, revision, index
 	allObjects = append(allObjects, newObjects...)
 
 	server.Stop()
-	newServer := fakestorage.NewServer(allObjects)
+	newServer := NewFakeServer(tb, allObjects)
 	return newServer, ClientNoAuth(newServer)
 }
 
@@ -217,6 +282,6 @@ func UpdateFakeServerWithDelta(tb testing.TB, server *fakestorage.Server, revisi
 	allObjects = append(allObjects, newObjects...)
 
 	server.Stop()
-	newServer := fakestorage.NewServer(allObjects)
+	newServer := NewFakeServer(tb, allObjects)
 	return newServer, ClientNoAuth(newServer)
 }
