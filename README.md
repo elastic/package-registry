@@ -11,6 +11,8 @@ Endpoints:
 * `/package/{name}/{version}`: Info about a package
 * `/epr/{name}/{name}-{version}.zip`: Download a package
 
+Successful JSON responses for the registry index, search, categories, and package metadata with a positive cache lifetime in seconds include a `Surrogate-Control` header. It uses the endpoint's configured cache lifetime and allows a CDN to serve a cached response for up to 24 hours after it expires when the origin is unavailable.
+
 ### /search
 
 The `/search` API endpoint has few additional query parameters. More might be added in the future, but for now these are:

@@ -328,6 +328,10 @@ func serveJSONResponse(ctx context.Context, w http.ResponseWriter, cacheTime tim
 	defer span.End()
 
 	cacheHeaders(w, cacheTime)
+	maxAge := fmt.Sprintf("%.0f", cacheTime.Seconds())
+	if maxAge != "0" {
+		w.Header().Set("Surrogate-Control", "max-age="+maxAge+", stale-if-error=86400")
+	}
 	jsonHeader(w)
 	w.Write(data)
 }
